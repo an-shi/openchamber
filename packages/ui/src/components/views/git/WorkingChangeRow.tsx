@@ -10,25 +10,7 @@ import type { HunkDiffAction } from './HunkActions';
 import type { WorkingEntryFindProps } from './useWorkingDiffNavigation';
 import { STAGED_ORIGIN, WORKING_ORIGIN } from './workingCommentOrigins';
 
-export const StageActionButton: React.FC<{
-  symbol: '+' | '-';
-  label: string;
-  tooltip: string;
-  onClick: () => void;
-}> = ({ symbol, label, tooltip, onClick }) => (
-  <button
-    type="button"
-    onClick={(event) => {
-      event.stopPropagation();
-      onClick();
-    }}
-    aria-label={label}
-    data-row-tooltip={tooltip}
-    className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-interactive-hover hover:text-foreground"
-  >
-    <Icon name={symbol === '+' ? 'add' : 'subtract'} className="size-3.5" />
-  </button>
-);
+import { IndexCheckbox } from './IndexCheckbox';
 
 export type WorkingRowActions = {
   setExpanded: (groupId: string, path: string, expanded: boolean) => void;
@@ -149,11 +131,11 @@ export const WorkingChangeRow = React.memo<WorkingChangeRowProps>(({
           onFullContextChange={onFullContextChange}
           findReveal={findReveal}
           trailingAction={
-            <StageActionButton
-              symbol={actionSymbol}
+            <IndexCheckbox
+              checked={staged}
               label={actionLabel}
               tooltip={t(actionSymbol === '+' ? 'contextTooltips.git.stageFile' : 'contextTooltips.git.unstageFile')}
-              onClick={() => actions.applyFileAction(groupId, path)}
+              onChange={() => actions.applyFileAction(groupId, path)}
             />
           }
           extraFileActions={
@@ -209,7 +191,7 @@ export const WorkingChangeRow = React.memo<WorkingChangeRowProps>(({
           }}
           className="flex min-h-8 w-full min-w-0 items-center gap-2 px-3 py-1.5 text-muted-foreground"
         >
-          <span aria-hidden className="size-5 shrink-0" />
+          <span aria-hidden className="w-[3.125rem] shrink-0" />
           <span dir="auto" className="min-w-0 flex-1 truncate typography-ui-label">{path}</span>
         </div>
       )}

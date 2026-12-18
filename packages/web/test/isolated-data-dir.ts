@@ -24,5 +24,13 @@ afterAll(() => {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   });
-  fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  try {
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  } catch (error) {
+    // The Git helper can hold its cwd until the Windows worker exits. The run
+    // cleanup in temporary-directory.ts retries that suite after the worker.
+    if (process.platform !== 'win32' || !(error instanceof Error)
+      || !('code' in error) || error.code !== 'EPERM'
+      || !('path' in error) || error.path !== path.toNamespacedPath(temp)) throw error;
+  }
 });

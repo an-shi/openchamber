@@ -15,7 +15,6 @@ interface CommitInputProps {
   isMobile?: boolean;
 }
 
-const MIN_HEIGHT = 38;
 const MAX_HEIGHT = 200;
 
 export const CommitInput: React.FC<CommitInputProps> = ({
@@ -29,6 +28,7 @@ export const CommitInput: React.FC<CommitInputProps> = ({
 }) => {
   const { t } = useI18n();
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+  const minHeight = isMobile ? 38 : 64;
   const emojiPicker = useEmojiPicker(textareaRef);
   const inputSpellcheckEnabled = useUIStore((state) => state.inputSpellcheckEnabled);
 
@@ -38,9 +38,9 @@ export const CommitInput: React.FC<CommitInputProps> = ({
     const hadFocus = document.activeElement === textarea;
 
     const resize = () => {
-      textarea.style.height = `${MIN_HEIGHT}px`;
+      textarea.style.height = `${minHeight}px`;
       const contentHeight = textarea.scrollHeight;
-      const newHeight = Math.min(Math.max(contentHeight, MIN_HEIGHT), MAX_HEIGHT);
+      const newHeight = Math.min(Math.max(contentHeight, minHeight), MAX_HEIGHT);
       textarea.style.height = `${newHeight}px`;
       textarea.style.overflowY = contentHeight > MAX_HEIGHT ? 'auto' : 'hidden';
 
@@ -54,7 +54,7 @@ export const CommitInput: React.FC<CommitInputProps> = ({
     return () => {
       window.cancelAnimationFrame(frameId);
     };
-  }, [value]);
+  }, [minHeight, value]);
 
   return (
     <>
@@ -79,7 +79,7 @@ export const CommitInput: React.FC<CommitInputProps> = ({
           'resize-none outline-none',
           disabled && 'opacity-50'
         )}
-        style={{ minHeight: MIN_HEIGHT, maxHeight: MAX_HEIGHT }}
+        style={{ minHeight, maxHeight: MAX_HEIGHT }}
       />
       {emojiPicker}
     </>

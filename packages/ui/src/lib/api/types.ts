@@ -847,6 +847,7 @@ export interface GitLogEntry {
   message: string;
   refs: string;
   body: string;
+  rawMessage?: string;
   author_name: string;
   author_email: string;
   filesChanged: number;
@@ -1039,12 +1040,16 @@ export interface GitRemoveRemotePayload {
 }
 
 export interface CreateGitCommitOptions {
+  amend?: { head: string; ref: string };
   addAll?: boolean;
   files?: string[];
   stageFiles?: string[];
 }
 
 export interface GitLogOptions {
+  search?: string;
+  author?: string;
+  since?: string;
   maxCount?: number;
   from?: string;
   to?: string;

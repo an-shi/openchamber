@@ -91,7 +91,7 @@ const gitCommitFilesSchema = z.object({ files: z.array(z.object({
   insertions: z.number(), deletions: z.number(), isBinary: z.boolean(),
 })) });
 const gitLogEntrySchema = z.object({
-  hash: z.string(), date: z.string(), message: z.string(), refs: z.string(), body: z.string(),
+  hash: z.string(), date: z.string(), message: z.string(), refs: z.string(), body: z.string(), rawMessage: z.string().optional(),
   author_name: z.string(), author_email: z.string(), filesChanged: z.number(),
   insertions: z.number(), deletions: z.number(), parents: z.array(z.string()),
 });
@@ -1709,7 +1709,7 @@ export async function createGitCommit(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      message,
+      ...(options.amend ? { amend: { ...options.amend, message } } : { message }),
       addAll: options.addAll ?? false,
       files: options.files,
       stageFiles: options.stageFiles,
@@ -2058,6 +2058,9 @@ export async function getGitLog(
       from: options.from,
       to: options.to,
       file: options.file,
+      search: options.search,
+      author: options.author,
+      since: options.since,
       all: options.all ? 'true' : undefined,
     })
   );

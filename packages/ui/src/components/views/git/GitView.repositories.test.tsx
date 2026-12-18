@@ -474,6 +474,44 @@ const commitBoxProject = (root: string): Array<[string, GitStatus]> => [
   [`${root}/web`, status('main', [changed('src/app.ts')])],
 ];
 
+test('amend previews the last message, keeps the draft and sends only the checked paths after confirmation', async () => {
+  const root = '/project-amend';
+  const last = {
+    hash: 'c'.repeat(40), parents: [], date: '2026-01-01', refs: 'HEAD -> main',
+    message: 'Fix title continuation', body: 'Details', rawMessage: 'Fix title\ncontinuation\n\nDetails',
+    author_name: 'Lee', author_email: 'lee@example.test', insertions: 1, deletions: 1, filesChanged: 1,
+  };
+  const view = await mountGitView({
+    root, complete: true, statuses: [[root, status('main', [staged('checked.ts'), changed('other.ts')])]],
+    routes: ({ url }) => url.pathname === '/api/git/log' ? Response.json({ all: [last], latest: last, total: 1 }) : undefined,
+  });
+  const amend = () => view.container.querySelector<HTMLInputElement>('[role="checkbox"][aria-label="Amend"] + input');
+  const action = (name: string) => [...document.querySelectorAll<HTMLElement>('[role="dialog"] button, [role="alertdialog"] button')]
+    .find((item) => item.textContent?.trim() === name);
+  await view.until(() => Boolean(amend()));
+  await view.writeDraft('Original draft');
+  await view.click(amend());
+  await view.until(() => view.draft() === last.rawMessage);
+  await view.click(amend());
+  await view.until(() => view.draft() === 'Original draft');
+  await view.click(amend());
+  await view.until(() => view.draft() === last.rawMessage);
+  await view.click(view.button('Commit'));
+  await view.until(() => Boolean(action('Cancel')));
+  expect(document.body.textContent).toContain('main · ' + last.hash.slice(0, 8));
+  await view.click(action('Cancel'));
+  expect(view.posted).toEqual([]);
+  expect(view.draft()).toBe(last.rawMessage);
+  await view.click(view.button('Commit'));
+  await view.until(() => Boolean(action('Amend')));
+  await view.click(action('Amend'));
+  await view.until(() => view.posted.some((post) => post.route === 'commit'));
+  const sent = view.posted.find((post) => post.route === 'commit')?.body;
+  expect(sent).toMatchObject({ files: ['checked.ts'], stageFiles: [], amend: { head: last.hash, ref: 'refs/heads/main', message: last.rawMessage } });
+  expect(sent?.message).toBeUndefined();
+  await view.until(() => view.draft() === 'Original draft');
+}, 60_000);
+
 test('a commit started in one repository leaves the draft and the commit box of the repository opened meanwhile alone', async () => {
   const root = '/project-commit-box';
   const [api, web] = [`${root}/api`, `${root}/web`];
@@ -551,7 +589,7 @@ test('a commit message generated for one repository appears in that repository o
   expect(view.draft()).toBe('web: draft');
 }, 90_000);
 
-test('commit and sync pushes and refreshes the repository it was pressed in, whichever is open when the commit returns', async () => {
+test('commit and push pushes and refreshes the repository it was pressed in, whichever is open when the commit returns', async () => {
   const root = '/project-commit-and-sync';
   const [api, web] = [`${root}/api`, `${root}/web`];
   const endpoint = { displayUrl: 'https://example.com/team/repo.git', fingerprint: 'f'.repeat(64) };
@@ -579,9 +617,9 @@ test('commit and sync pushes and refreshes the repository it was pressed in, whi
   await view.writeDraft('web: draft');
   await view.activate(api);
   await view.writeDraft('api: change');
-  await view.until(() => view.button('Commit and sync')?.disabled === false);
+  await view.until(() => view.button('Commit and push')?.disabled === false);
 
-  await view.click(view.button('Commit and sync'));
+  await view.click(view.button('Commit and push'));
   await view.until(() => view.held('/api/git/commit') === 1);
   await view.activate(web);
   view.release('/api/git/commit');
@@ -891,8 +929,8 @@ test('a push remembered for one repository is not reused for a push in another',
   await view.until(() => view.repositoryRows().length === 3);
   await view.activate(api);
   await view.writeDraft('api: change');
-  await view.until(() => view.button('Commit and sync')?.disabled === false);
-  await view.click(view.button('Commit and sync'));
+  await view.until(() => view.button('Commit and push')?.disabled === false);
+  await view.click(view.button('Commit and push'));
   await view.until(() => view.held('/api/git/commit') === 1);
   await view.activate(web);
   view.release('/api/git/commit');
@@ -900,8 +938,8 @@ test('a push remembered for one repository is not reused for a push in another',
   await view.until(() => view.requests.slice(view.requests.indexOf('/api/git/network-operations/remembered-1/execute ')).includes('/api/git/log /api'));
 
   await view.writeDraft('web: change');
-  await view.until(() => view.button('Commit and sync')?.disabled === false);
-  await view.click(view.button('Commit and sync'));
+  await view.until(() => view.button('Commit and push')?.disabled === false);
+  await view.click(view.button('Commit and push'));
   await view.until(() => view.held('/api/git/commit') === 1);
   view.release('/api/git/commit');
   await view.until(() => view.posted.filter((post) => post.route === 'push').length === 2);
@@ -978,7 +1016,7 @@ test('a request for a file that is no change ends with the next read of its repo
   expect(view.rowOf(web)?.getAttribute('aria-current')).toBe('true');
 }, 120_000);
 
-test('commit and sync is not offered while its repository has a network operation running; commit is', async () => {
+test('commit and push is not offered while its repository has a network operation running; commit is', async () => {
   const root = '/project-commit-during-fetch';
   const [api, web] = [`${root}/api`, `${root}/web`];
   const execute = '/api/git/network-operations/during-fetch-1/execute';
@@ -986,7 +1024,7 @@ test('commit and sync is not offered while its repository has a network operatio
   await view.until(() => view.repositoryRows().length === 3);
   await view.activate(api);
   await view.writeDraft('api: change');
-  await view.until(() => view.button('Commit and sync')?.disabled === false);
+  await view.until(() => view.button('Commit and push')?.disabled === false);
 
   await view.click(view.button('More sync actions'));
   const fetchItem = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((entry) => entry.textContent?.includes('Fetch from'));
@@ -994,10 +1032,10 @@ test('commit and sync is not offered while its repository has a network operatio
   await view.click(fetchItem());
   await view.until(() => view.held(execute) === 1);
 
-  expect(view.button('Commit and sync')?.disabled).toBe(true);
+  expect(view.button('Commit and push')?.disabled).toBe(true);
   expect(view.button('Commit')?.disabled).toBe(false);
   view.release(execute);
-  await view.until(() => view.button('Commit and sync')?.disabled === false);
+  await view.until(() => view.button('Commit and push')?.disabled === false);
 }, 120_000);
 
 test('a discovered folder that turns out to be no repository does not switch the repository list on', async () => {

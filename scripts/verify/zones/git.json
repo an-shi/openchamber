@@ -6,7 +6,7 @@
     {
       "id": "changes",
       "name": "Staging and reverting files",
-      "sources": ["packages/ui/src/components/views/GitView.tsx", "packages/ui/src/components/views/git/UnifiedWorkingChangesBody.tsx", "packages/ui/src/components/views/git/useUnifiedGitPanel.ts", "packages/ui/src/components/views/git/ChangesPanel.tsx", "packages/ui/src/components/views/git/ChangesTreeRows.tsx", "packages/ui/src/components/views/git/ChangedPathLabel.tsx", "packages/ui/src/components/views/git/GitEmptyState.tsx", "packages/ui/src/components/views/git/changeStatus.ts", "packages/ui/src/components/views/git/changesTree.ts", "packages/ui/src/components/views/git/gitIndexMutationQueue.ts", "packages/ui/src/components/views/git/useGitPanelRepositories.ts", "packages/ui/src/components/views/git/useRepositoryChangeGroups.ts", "packages/ui/src/components/views/git/useWorkingChangeActions.ts", "packages/ui/src/components/views/git/workingChangeGroups.ts", "packages/ui/src/components/views/git/workingEntry.ts", "packages/ui/src/components/views/git/useCommitBox.ts", "packages/ui/src/hooks/useProjectRepositories.ts", "packages/ui/src/lib/projectRepositories.ts"],
+      "sources": ["packages/ui/src/components/views/GitView.tsx", "packages/ui/src/components/views/git/UnifiedWorkingChangesBody.tsx", "packages/ui/src/components/views/git/useUnifiedGitPanel.ts", "packages/ui/src/components/views/git/ChangesPanel.tsx", "packages/ui/src/components/views/git/ChangesTreeRows.tsx", "packages/ui/src/components/views/git/ChangedPathLabel.tsx", "packages/ui/src/components/views/git/GitEmptyState.tsx", "packages/ui/src/components/views/git/changeStatus.ts", "packages/ui/src/components/views/git/changesTree.ts", "packages/ui/src/components/views/git/gitIndexMutationQueue.ts", "packages/ui/src/components/views/git/useGitPanelRepositories.ts", "packages/ui/src/components/views/git/useRepositoryChangeGroups.ts", "packages/ui/src/components/views/git/useWorkingChangeActions.ts", "packages/ui/src/components/views/git/workingChangeGroups.ts", "packages/ui/src/components/views/git/workingEntry.ts", "packages/ui/src/components/views/git/useCommitBox.ts", "packages/ui/src/hooks/useProjectRepositories.ts", "packages/ui/src/lib/projectRepositories.ts", "packages/ui/src/components/views/git/IndexCheckbox.tsx"],
       "what": "Files move between Changes and Staged, individually, by folder or together; reverting asks first and restores the files on disk.",
       "reach": "Git on the right rail: narrow, the file accordions and their stage or revert buttons; expanded wide, the sidebar tree.",
       "proof": "The opposite stage action appears, a file's header opens its diff, and confirmed reverts restore tracked files and remove new files.",
@@ -138,17 +138,17 @@
         },
         {
           "id": "fold", "kind": "path",
-          "title": "Collapsing Changes hides its files without staging or discarding them",
+          "title": "Collapsing Unversioned files hides its files without staging or discarding them",
           "steps": [
             {"do": "file.write", "path": "fold.txt", "content": "still here\n"},
             {"do": "session.create", "as": "s", "title": "Git fold"},
             {"do": "open", "session": "s"},
             {"do": "click", "on": "panel.surface", "surface": "git"},
             {"do": "see", "on": "git.row", "text": "fold.txt"},
-            {"do": "click", "on": "git.group", "text": "Changes"},
+            {"do": "click", "on": "git.group", "text": "Unversioned files"},
             {"do": "gone", "on": "git.row", "text": "fold.txt"},
             {"do": "file.expect", "path": "fold.txt", "equals": "still here\n"},
-            {"do": "click", "on": "git.group", "text": "Changes"},
+            {"do": "click", "on": "git.group", "text": "Unversioned files"},
             {"do": "see", "on": "git.action", "label": "Stage fold.txt"}
           ]
         },
@@ -179,7 +179,7 @@
     {
       "id": "commit",
       "name": "Writing a local commit",
-      "sources": ["packages/ui/src/components/views/GitView.tsx", "packages/ui/src/components/views/git/CommitSection.tsx", "packages/ui/src/components/views/git/CommitInput.tsx", "packages/ui/src/components/views/git/CommitListPanel.tsx", "packages/ui/src/components/views/git/UnifiedReviewScopeView.tsx", "packages/ui/src/components/views/git/useGitPanelRepositories.ts", "packages/ui/src/components/views/git/useRepositoryChangeGroups.ts", "packages/ui/src/components/views/git/useWorkingChangeActions.ts", "packages/ui/src/components/views/git/workingChangeGroups.ts", "packages/ui/src/components/views/git/workingEntry.ts", "packages/ui/src/components/views/git/useCommitBox.ts", "packages/ui/src/hooks/useProjectRepositories.ts", "packages/ui/src/lib/projectRepositories.ts"],
+      "sources": ["packages/ui/src/components/views/GitView.tsx", "packages/ui/src/components/views/git/CommitSection.tsx", "packages/ui/src/components/views/git/CommitInput.tsx", "packages/ui/src/components/views/git/CommitListPanel.tsx", "packages/ui/src/components/views/git/UnifiedReviewScopeView.tsx", "packages/ui/src/components/views/git/useGitPanelRepositories.ts", "packages/ui/src/components/views/git/useRepositoryChangeGroups.ts", "packages/ui/src/components/views/git/useWorkingChangeActions.ts", "packages/ui/src/components/views/git/workingChangeGroups.ts", "packages/ui/src/components/views/git/workingEntry.ts", "packages/ui/src/components/views/git/useCommitBox.ts", "packages/ui/src/hooks/useProjectRepositories.ts", "packages/ui/src/lib/projectRepositories.ts", "packages/ui/src/components/views/git/IndexCheckbox.tsx", "packages/ui/src/components/views/git/useCommitCelebration.ts"],
       "what": "A message and staged files enable Commit; the commit records only those files and a failure keeps the draft available to retry.",
       "reach": "Stage a file in Git (or open the folded Commit section) and write in Commit message.",
       "proof": "The commit list (Changed: N menu > Commit) shows the new commit with only its staged file; unstaged work stays; failed commits retain both the message and staged file.",
@@ -207,6 +207,39 @@
             {"do": "press", "key": "Enter", "mods": ["mod"]},
             {"do": "see", "on": "git.action", "label": "Unstage required.txt"},
             {"do": "file.expect", "path": "required.txt", "equals": "not committed\n"}
+          ]
+        },
+        {
+          "id": "amend", "kind": "path",
+          "title": "Amend previews the tip, confirms replacement and keeps the draft and unchecked file",
+          "steps": [
+            {"do": "file.write", "path": ".git/config", "content": "[core]\nrepositoryformatversion = 0\nbare = false\n[user]\nname = Relay Desk\nemail = dev@relay-desk.test\n"},
+            {"do": "file.write", "path": "left.txt", "content": "leave this out\n"},
+            {"do": "session.create", "as": "s", "title": "Amend message"},
+            {"do": "open", "session": "s"},
+            {"do": "click", "on": "panel.surface", "surface": "git"},
+            {"do": "click", "on": "git.commitFold"},
+            {"do": "click", "on": "git.message"},
+            {"do": "type", "text": "Unfinished draft"},
+            {"do": "click", "on": "git.amend"},
+            {"do": "field", "on": "git.message", "equals": "Initial import of the support inbox"},
+            {"do": "click", "on": "git.message"},
+            {"do": "press", "key": "a", "mods": ["mod"]},
+            {"do": "type", "text": "Corrected import"},
+            {"do": "click", "on": "git.action", "label": "Commit"},
+            {"do": "see", "on": "dialog", "text": "This rewrites history"},
+            {"do": "click", "on": "dialog.button", "text": "Cancel", "exact": true},
+            {"do": "gone", "on": "dialog"},
+            {"do": "field", "on": "git.message", "equals": "Corrected import"},
+            {"do": "click", "on": "git.action", "label": "Commit"},
+            {"do": "click", "on": "dialog.button", "text": "Amend", "exact": true},
+            {"do": "see", "on": "toast", "text": "Commit amended"},
+            {"do": "field", "on": "git.message", "equals": "Unfinished draft"},
+            {"do": "see", "on": "git.action", "label": "Stage left.txt"},
+            {"do": "click", "on": "git.scope"},
+            {"do": "click", "on": "menu.option", "text": "Commit"},
+            {"do": "see", "on": "git.historyCommit", "text": "Corrected import"},
+            {"do": "gone", "on": "git.historyCommit", "text": "Initial import of the support inbox"}
           ]
         },
         {
@@ -427,11 +460,40 @@
     {
       "id": "history",
       "name": "Browsing committed files",
-      "sources": ["packages/ui/src/components/views/GitView.tsx", "packages/ui/src/components/views/ChangeScopeSelector.tsx", "packages/ui/src/components/views/git/CommitListPanel.tsx", "packages/ui/src/components/views/git/UnifiedReviewScopeView.tsx", "packages/ui/src/components/views/git/GitDrillHeader.tsx", "packages/ui/src/components/views/git/useCommitActions.tsx", "packages/ui/src/components/views/git/useGitPanelRepositories.ts", "packages/ui/src/components/views/git/useRepositoryChangeGroups.ts", "packages/ui/src/components/views/git/useWorkingChangeActions.ts", "packages/ui/src/components/views/git/workingChangeGroups.ts", "packages/ui/src/components/views/git/workingEntry.ts", "packages/ui/src/components/views/git/useCommitBox.ts", "packages/ui/src/hooks/useProjectRepositories.ts", "packages/ui/src/lib/projectRepositories.ts"],
+      "sources": ["packages/ui/src/components/views/GitView.tsx", "packages/ui/src/components/views/ChangeScopeSelector.tsx", "packages/ui/src/components/views/git/CommitListPanel.tsx", "packages/ui/src/components/views/git/UnifiedReviewScopeView.tsx", "packages/ui/src/components/views/git/GitDrillHeader.tsx", "packages/ui/src/components/views/git/useCommitActions.tsx", "packages/ui/src/components/views/git/useGitPanelRepositories.ts", "packages/ui/src/components/views/git/useRepositoryChangeGroups.ts", "packages/ui/src/components/views/git/useWorkingChangeActions.ts", "packages/ui/src/components/views/git/workingChangeGroups.ts", "packages/ui/src/components/views/git/workingEntry.ts", "packages/ui/src/components/views/git/useCommitBox.ts", "packages/ui/src/hooks/useProjectRepositories.ts", "packages/ui/src/lib/projectRepositories.ts", "packages/ui/src/components/views/git/CommitLogToolbar.tsx", "packages/ui/src/components/views/git/commitGraph.ts", "packages/ui/src/hooks/useCommitComparison.ts", "packages/ui/src/hooks/useRequestedCommitComparison.ts"],
       "what": "The commit list opens a commit into its files and a file's committed diff; a failed diff offers retry; checking out a commit asks first.",
       "reach": "Git panel > Changed: N menu > Commit, then a commit row; its right-click menu holds Checkout and the other commit actions.",
       "proof": "The fixture's initial commit shows client.ts and its added code; a refused diff shows Retry and succeeds after requests are allowed; a cancelled checkout leaves the branch.",
       "scenarios": [
+        {
+          "id": "wide-filter", "kind": "path",
+          "title": "The wide log keeps the branch filter, matching commits and selected files together",
+          "steps": [
+            {"do": "session.create", "as": "s", "title": "Wide commit log"},
+            {"do": "open", "session": "s"},
+            {"do": "click", "on": "panel.surface", "surface": "git"},
+            {"do": "click", "on": "diff.expandPanel"},
+            {"do": "click", "on": "git.scope"},
+            {"do": "click", "on": "menu.option", "text": "Commit"},
+            {"do": "see", "on": "git.historyCommit", "text": "Initial import of the support inbox"},
+            {"do": "see", "on": "git.logFile", "path": "src/api/client.ts"},
+            {"do": "click", "on": "git.logSearch"},
+            {"do": "type", "text": "absent-query"},
+            {"do": "click", "on": "git.button", "text": "All branches", "exact": true},
+            {"do": "field", "on": "git.logSearch", "equals": "absent-query"},
+            {"do": "see", "on": "panel", "text": "No commits found"},
+            {"do": "gone", "on": "git.logFile", "path": "src/api/client.ts"},
+            {"do": "click", "on": "git.logSearch"},
+            {"do": "press", "key": "a", "mods": ["mod"]},
+            {"do": "type", "text": "support inbox"},
+            {"do": "see", "on": "git.historyCommit", "text": "Initial import of the support inbox"},
+            {"do": "click", "on": "git.logFile", "path": "src/api/client.ts"},
+            {"do": "see", "on": "diff.sideBySideOn"},
+            {"do": "see", "on": "diff.added", "text": "export const markRead"},
+            {"do": "click", "on": "git.action", "label": "Back to commits"},
+            {"do": "field", "on": "git.logSearch", "equals": "support inbox"}
+          ]
+        },
         {
           "id": "graph-cancel", "kind": "break",
           "title": "Checkout from a commit row's menu asks first and Cancel preserves the branch",

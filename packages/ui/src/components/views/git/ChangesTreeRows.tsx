@@ -7,6 +7,7 @@ import type { GitStatus } from '@/lib/api/types';
 import { FileTreeChevron, FileTreeIndentGuides, FileTreeRowEnd, FileTreeStatusLetter } from '../files/FileTreeRowParts';
 import { FILE_TREE_GROUP_HOVER_ROW_CLASSNAME as GROUP_HOVER_ROW, fileTreeRowMenuFillClassName, fileTreeRowPaddingLeft, fileTreeRowStateClassName } from '../files/fileTreeRow';
 import { describeChange } from './changeStatus';
+import { IndexCheckbox } from './IndexCheckbox';
 import { changedPathName } from './changesTree';
 import { FileReviewedButton } from '../FileReviewedButton';
 
@@ -39,7 +40,7 @@ const LaneButton: React.FC<{
 type RowActions = {
   stageLabel: string;
   stageTooltip: string;
-  stageIcon: 'add' | 'subtract';
+  staged: boolean;
   onStage: () => void;
   revert: { label: string; tooltip: string; onRevert: () => void; reverting: boolean } | null;
   review?: { reviewed: boolean; onToggle: () => void };
@@ -51,7 +52,7 @@ const ActionLane: React.FC<{ actions: RowActions; isActive: boolean }> = ({ acti
     <div
       className={cn(
         'oc-file-tree-row-end justify-end pe-1',
-        review ? '-ms-[5rem] w-[5rem]' : '-ms-[3.125rem] w-[3.125rem]',
+        review ? '-ms-[3.5rem] w-[3.5rem]' : '-ms-7 w-7',
         'after:[inset-inline-start:-2rem] after:[mask-image:linear-gradient(var(--oc-to-inline-end),transparent,#000_1.5rem)]',
         '[transition:opacity_150ms,--oc-file-tree-row-fill_150ms_cubic-bezier(0.4,0,0.2,1)]',
         'group-has-[.oc-file-tree-row:focus-visible]:[--oc-file-tree-row-focus:var(--interactive-hover)]',
@@ -65,9 +66,6 @@ const ActionLane: React.FC<{ actions: RowActions; isActive: boolean }> = ({ acti
             <Icon name={revert.reverting ? 'loader-4' : 'arrow-go-back'} className={cn('size-3.5', revert.reverting && 'animate-spin')} />
           </LaneButton>
         ) : null}
-        <LaneButton label={actions.stageLabel} tooltip={actions.stageTooltip} onClick={actions.onStage}>
-          <Icon name={actions.stageIcon} className="size-3.5" />
-        </LaneButton>
         {review ? <FileReviewedButton reviewed={review.reviewed} onToggle={review.onToggle} compact rowTooltip /> : null}
       </span>
     </div>
@@ -86,34 +84,37 @@ export const ChangesTreeFileRow: React.FC<{
   const reviewed = actions.review?.reviewed === true;
   return (
     <div className="group relative flex items-center typography-meta" style={ROW_STYLE}>
-      <FileTreeIndentGuides depth={depth} />
-      <button
-        type="button"
-        onClick={onView}
-        onKeyDown={(event) => {
-          if (event.key !== ' ') return;
-          event.preventDefault();
-          actions.onStage();
-        }}
-        aria-current={isSelected ? 'true' : undefined}
-        className={cn(
-          'oc-file-tree-row flex w-full items-center gap-1.5 rounded-s-md py-1 text-start',
-          isSelected ? cn(fileTreeRowStateClassName(true), 'transition-none') : cn('text-foreground/90', GROUP_HOVER_ROW),
-        )}
-        style={{ paddingInlineStart: fileTreeRowPaddingLeft(depth) }}
-        title={file.path}
-      >
-        <FileTreeStatusLetter code={descriptor.code} color={descriptor.color} label={t(descriptor.descriptionKey)} />
-        <FileTypeIcon filePath={file.path} className="size-3.5 flex-shrink-0" />
-        <span className={cn('oc-file-tree-row-name typography-meta', reviewed && !isSelected && 'text-muted-foreground')}>{changedPathName(file.path)}</span>
-        {reviewed ? (
-          <FileTreeRowEnd className={REVIEWED_ROW_END_CLASSNAME}>
-            <span className="flex size-6 items-center justify-center text-[var(--status-success)]">
-              <Icon name="checkbox-circle" className="size-3.5" />
-            </span>
-          </FileTreeRowEnd>
-        ) : <FileTreeRowEnd className={ROW_END_CLASSNAME} />}
-      </button>
+      <IndexCheckbox checked={actions.staged} label={actions.stageLabel} tooltip={actions.stageTooltip} onChange={actions.onStage} />
+      <div className="relative flex min-w-0 flex-1 items-center">
+        <FileTreeIndentGuides depth={depth} />
+        <button
+          type="button"
+          onClick={onView}
+          onKeyDown={(event) => {
+            if (event.key !== ' ') return;
+            event.preventDefault();
+            actions.onStage();
+          }}
+          aria-current={isSelected ? 'true' : undefined}
+          className={cn(
+            'oc-file-tree-row flex w-full items-center gap-1.5 rounded-s-md py-1 text-start',
+            isSelected ? cn(fileTreeRowStateClassName(true), 'transition-none') : cn('text-foreground/90', GROUP_HOVER_ROW),
+          )}
+          style={{ paddingInlineStart: fileTreeRowPaddingLeft(depth) }}
+          title={file.path}
+        >
+          <FileTreeStatusLetter code={descriptor.code} color={descriptor.color} label={t(descriptor.descriptionKey)} />
+          <FileTypeIcon filePath={file.path} className="size-3.5 flex-shrink-0" />
+          <span className={cn('oc-file-tree-row-name typography-meta', reviewed && !isSelected && 'text-muted-foreground')}>{changedPathName(file.path)}</span>
+          {reviewed ? (
+            <FileTreeRowEnd className={REVIEWED_ROW_END_CLASSNAME}>
+              <span className="flex size-6 items-center justify-center text-[var(--status-success)]">
+                <Icon name="checkbox-circle" className="size-3.5" />
+              </span>
+            </FileTreeRowEnd>
+          ) : <FileTreeRowEnd className={ROW_END_CLASSNAME} />}
+        </button>
+      </div>
       <ActionLane actions={actions} isActive={isSelected} />
     </div>
   );
@@ -131,24 +132,27 @@ export const ChangesTreeDirectoryRow: React.FC<{
   const { t } = useI18n();
   return (
     <div className="group relative flex items-center typography-meta" style={ROW_STYLE}>
-      <FileTreeIndentGuides depth={depth} />
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={expanded}
-        aria-label={expanded
-          ? t('gitView.changes.collapseDirectoryAria', { path })
-          : t('gitView.changes.expandDirectoryAria', { path })}
-        className={cn('oc-file-tree-row flex w-full items-center gap-1 rounded-s-md py-1 text-start text-muted-foreground', GROUP_HOVER_ROW)}
-        style={{ paddingInlineStart: fileTreeRowPaddingLeft(depth) }}
-        title={path}
-      >
-        <FileTreeChevron expanded={expanded} />
-        <span className="oc-file-tree-row-name typography-meta">{label}</span>
-        <FileTreeRowEnd className={ROW_END_CLASSNAME}>
-          {expanded ? null : <span className="typography-micro tabular-nums text-muted-foreground transition-opacity group-has-[:focus-visible]:opacity-0 group-hover:opacity-0">{fileCount}</span>}
-        </FileTreeRowEnd>
-      </button>
+      <IndexCheckbox checked={actions.staged} label={actions.stageLabel} tooltip={actions.stageTooltip} onChange={actions.onStage} />
+      <div className="relative flex min-w-0 flex-1 items-center">
+        <FileTreeIndentGuides depth={depth} />
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={expanded}
+          aria-label={expanded
+            ? t('gitView.changes.collapseDirectoryAria', { path })
+            : t('gitView.changes.expandDirectoryAria', { path })}
+          className={cn('oc-file-tree-row flex w-full items-center gap-1 rounded-s-md py-1 text-start text-muted-foreground', GROUP_HOVER_ROW)}
+          style={{ paddingInlineStart: fileTreeRowPaddingLeft(depth) }}
+          title={path}
+        >
+          <FileTreeChevron expanded={expanded} />
+          <span className="oc-file-tree-row-name typography-meta">{label}</span>
+          <FileTreeRowEnd className={ROW_END_CLASSNAME}>
+            {expanded ? null : <span className="typography-micro tabular-nums text-muted-foreground transition-opacity group-has-[:focus-visible]:opacity-0 group-hover:opacity-0">{fileCount}</span>}
+          </FileTreeRowEnd>
+        </button>
+      </div>
       <ActionLane actions={actions} isActive={false} />
     </div>
   );

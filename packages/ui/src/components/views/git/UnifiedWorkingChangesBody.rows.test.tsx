@@ -95,6 +95,8 @@ test('narrow rows show fresh line counts and call the latest handlers after the 
 
     await act(async () => row('src/second.ts')?.querySelector<HTMLButtonElement>('button[aria-label="Stage src/second.ts"]')?.click());
     expect(staged).toEqual(['new:src/second.ts']);
+    expect(expanded).toEqual([]);
+    expect(selected).toEqual([]);
 
     await act(async () => row('src/first.ts')?.querySelector<HTMLElement>('[role="button"][aria-expanded]')?.click());
     expect(expanded).toEqual([`new:${workingEntryKey({ repository: DIRECTORY, section: 'unstaged', path: 'src/first.ts' })}`]);

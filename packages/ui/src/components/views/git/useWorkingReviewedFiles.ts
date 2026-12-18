@@ -18,6 +18,7 @@ type Lane = {
 };
 
 const SECTIONS: readonly WorkingSection[] = ['staged', 'unstaged'];
+const reviewSection = (section: WorkingSection) => section === 'untracked' ? 'unstaged' : section;
 const NOT_REVIEWED: ReadonlySet<string> = new Set();
 
 export type WorkingReviewedFiles = {
@@ -37,7 +38,7 @@ export function useWorkingReviewedFiles({ runtimeKey, groups, onReviewedChange }
       for (const section of SECTIONS) {
         const files = new Map<string, FileEntry>();
         for (const group of groups) {
-          if (group.repository !== repository || group.section !== section) continue;
+          if (group.repository !== repository || reviewSection(group.section) !== section) continue;
           for (const file of group.entries) files.set(file.path, toWorkingFileEntry(file, group.statsScope, group.diffStats));
         }
         listed.push({
@@ -56,11 +57,11 @@ export function useWorkingReviewedFiles({ runtimeKey, groups, onReviewedChange }
   const reviewed = React.useMemo(() => new Map(lanes.map((lane, index) => [lane.id, reviewedIn[index] ?? NOT_REVIEWED])), [lanes, reviewedIn]);
 
   const isReviewed = React.useCallback((entry: WorkingEntry) => (
-    (reviewed.get(workingSectionId(entry.repository, entry.section)) ?? NOT_REVIEWED).has(entry.path)
+    (reviewed.get(workingSectionId(entry.repository, reviewSection(entry.section))) ?? NOT_REVIEWED).has(entry.path)
   ), [reviewed]);
 
   const toggleReviewed = React.useCallback((entry: WorkingEntry, diffData: DiffData | null) => {
-    const laneId = workingSectionId(entry.repository, entry.section);
+    const laneId = workingSectionId(entry.repository, reviewSection(entry.section));
     const lane = lanes.find((candidate) => candidate.id === laneId);
     const current = lane?.fingerprints.get(entry.path);
     if (!lane?.ready || !current) return;

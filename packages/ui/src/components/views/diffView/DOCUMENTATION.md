@@ -69,8 +69,8 @@ remain in their existing neighbouring modules.
 - File wrappers use `overflow: clip` so they do not create a scroll box that
   captures the sticky horizontal scrollbar. Action masks clear the measured
   control area without reserving width; touch actions stay in normal flow.
-  A file header's review check is its last control before the stage button, in
-  every scope and layout, and always at the same place. A reviewed file, or any
+  The working file checkbox has its own hit area. The review check stays in
+  the action lane. A reviewed file, or any
   file on a touch-only device, keeps a slot for the check at rest; an
   unreviewed file reserves nothing and shows the check at the end of the hover
   actions, where that slot would be.
@@ -78,6 +78,12 @@ remain in their existing neighbouring modules.
   layout toggle. A stacked list takes the layout from the toolbar's setting,
   which also clears per-file choices, so no row keeps a layout the list cannot
   change.
+- The dynamic layout starts side by side in a wide panel and unified in a
+  narrow one. An explicit layout preference wins. The wide file toolbar can
+  jump between changes, switch layout, wrap lines and control whitespace and
+  word highlighting. Hunk actions and navigation use the original patch's
+  anchors and are hidden while ignoring whitespace. Changing the word tint
+  reaches already rendered lines through the diff container's CSS variables.
 - Stacked expansion limits bound simultaneous Pierre instances and their DOM.
   At 1,000 files and above, `StackedDiffWindow` keeps a light row per file and
   a full entry only for rows near the viewport, focused, pinned by navigation

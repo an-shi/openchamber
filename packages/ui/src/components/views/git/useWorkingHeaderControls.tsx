@@ -100,7 +100,7 @@ export function useWorkingHeaderControls(options: {
       prCount={null}
       showCommitOption={!isVSCodeRuntime()}
       showBranchOption={showBranchOption}
-      hideStagedOption
+      gitPanel
       changeRequestTerm={changeRequestTerm}
       onScopeChange={changeScope}
     />

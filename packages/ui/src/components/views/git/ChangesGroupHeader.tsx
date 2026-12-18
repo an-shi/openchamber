@@ -1,4 +1,5 @@
 import React from 'react';
+import { IndexCheckbox } from './IndexCheckbox';
 import { Icon } from '@/components/icon/Icon';
 import { ButtonTooltip } from '@/components/ui/action-toolbar';
 import { cn } from '@/lib/utils';
@@ -32,6 +33,15 @@ export const ChangesGroupHeader: React.FC<ChangesGroupHeaderProps> = ({
   onActionAll,
   onToggleCollapsed,
 }) => {
+  const toggle = alwaysTree ? (
+    <IndexCheckbox checked={actionSymbol === '-'} label={actionAllLabel} tooltip={actionAllLabel} onChange={onActionAll} />
+  ) : (
+    <ButtonTooltip sideOffset={8} label={actionAllLabel} className="shrink-0">
+      <button type="button" onClick={onActionAll} className="flex size-5 shrink-0 items-center justify-center rounded typography-micro font-semibold text-muted-foreground hover:text-foreground focus-visible:bg-interactive-hover" aria-label={actionAllLabel}>
+        {actionSymbol}
+      </button>
+    </ButtonTooltip>
+  );
   if (nestedInRepositories) {
     return (
       <div
@@ -40,17 +50,7 @@ export const ChangesGroupHeader: React.FC<ChangesGroupHeaderProps> = ({
           alwaysTree && 'sticky start-0 w-[100cqw]',
         )}
       >
-        <ButtonTooltip sideOffset={8} label={actionAllLabel} className="shrink-0">
-          <button
-            type="button"
-            onClick={onActionAll}
-            className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:bg-interactive-hover"
-            aria-label={actionAllLabel}
-          >
-            <Icon name={actionSymbol === '+' ? 'add' : 'subtract'} className="size-3.5" />
-          </button>
-        </ButtonTooltip>
-
+        {toggle}
         <button
           type="button"
           onClick={onToggleCollapsed}
@@ -81,20 +81,7 @@ export const ChangesGroupHeader: React.FC<ChangesGroupHeaderProps> = ({
         !isFirst && 'mt-1 border-t border-edge-muted',
       )}
     >
-      <ButtonTooltip sideOffset={8} label={actionAllLabel} className="shrink-0">
-        <button
-          type="button"
-          onClick={onActionAll}
-          className={cn(
-            'flex shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--interactive-focus-ring)]',
-            alwaysTree ? 'size-6' : 'size-5 typography-micro font-semibold',
-          )}
-          aria-label={actionAllLabel}
-        >
-          {alwaysTree ? <Icon name={actionSymbol === '+' ? 'add' : 'subtract'} className="size-3.5" /> : actionSymbol}
-        </button>
-      </ButtonTooltip>
-
+      {toggle}
       <button
         type="button"
         onClick={onToggleCollapsed}

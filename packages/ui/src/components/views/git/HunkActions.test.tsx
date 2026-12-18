@@ -34,6 +34,8 @@ test('each compact capsule acts on its own hunk and shares the mutation lock', a
     await render();
     expect(container.querySelectorAll('[data-hunk-actions]')).toHaveLength(3);
     expect(container.querySelector('[role="menu"]')).toBeNull();
+    expect(button('Stage hunk 2').getAttribute('role')).toBe('checkbox');
+    expect(button('Stage hunk 2').getAttribute('aria-checked')).toBe('false');
     expect(button('Stage hunk 2').closest('[data-hunk-actions]')?.getAttribute('data-hunk-actions')).toBe('1');
     await act(async () => button('Stage hunk 2').click());
     await act(async () => button('Discard hunk 3').click());
@@ -46,6 +48,7 @@ test('each compact capsule acts on its own hunk and shares the mutation lock', a
     expect(actions).toHaveLength(2);
 
     await render(true);
+    expect(button('Unstage hunk 2').getAttribute('aria-checked')).toBe('true');
     expect(container.querySelectorAll('button')).toHaveLength(3);
     expect(container.querySelector('button[aria-label="Stage hunk 1"]')).toBeNull();
     await act(async () => button('Unstage hunk 1').click());

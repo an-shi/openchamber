@@ -528,6 +528,118 @@ describe.runIf(canRunGit())('file actions on a name that reads as a pattern', ()
     expect(staged(repo)).toEqual([BRACKET]);
   });
 
+  it('amends just the selected index entries, preserves unrelated work and rejects a changed tip', async () => {
+    const repo = await repoWith({ [PLAIN]: 'old\n' });
+    const tip = () => runGit(repo, ['rev-parse', 'HEAD']).trim();
+    const head = tip();
+    write(repo, BRACKET, 'selected\n');
+    write(repo, PLAIN, 'excluded\n');
+    runGit(repo, ['add', '.']);
+    write(repo, BRACKET, 'later change\n');
+    await commit(repo, 'Corrected title', { files: [BRACKET], stageFiles: [], amend: { head, ref: 'refs/heads/main' } });
+    expect(tip()).not.toBe(head);
+    expect(runGit(repo, ['rev-list', '--count', 'HEAD']).trim()).toBe('1');
+    expect(runGit(repo, ['show', 'HEAD:' + BRACKET]).trim()).toBe('selected');
+    expect(staged(repo)).toEqual([PLAIN]);
+    const corrected = tip();
+    await expect(commit(repo, 'Stale', { files: [PLAIN], stageFiles: [], amend: { head, ref: 'refs/heads/main' } })).rejects.toThrow('HEAD changed');
+    expect(tip()).toBe(corrected);
+    const message = 'Message only\nwith continuation\n\nMore details';
+    await commit(repo, message, { files: [], stageFiles: [], amend: { head: corrected, ref: 'refs/heads/main' } });
+    expect(runGit(repo, ['log', '-1', '--format=%B']).trim()).toBe(message);
+    expect((await getLog(repo, { maxCount: 1 })).latest.rawMessage).toBe(message);
+    expect(runGit(repo, ['show', 'HEAD:' + PLAIN]).trim()).toBe('old');
+    expect(staged(repo)).toEqual([PLAIN]);
+  });
+
+  it('refuses to amend a different branch at the same commit or a newly detached HEAD', async () => {
+    const repo = await repoWith({ [PLAIN]: 'old\n' });
+    const hash = runGit(repo, ['rev-parse', 'HEAD']).trim();
+    const selection = { amend: { head: hash, ref: 'refs/heads/main' }, files: [], stageFiles: [] };
+    runGit(repo, ['checkout', '-b', 'other']);
+    await expect(commit(repo, 'Wrong branch', selection)).rejects.toThrow('HEAD changed');
+    expect(runGit(repo, ['rev-parse', 'other']).trim()).toBe(hash);
+    runGit(repo, ['checkout', '--detach', hash]);
+    await expect(commit(repo, 'Detached', selection)).rejects.toThrow('HEAD changed');
+    expect(runGit(repo, ['rev-parse', 'HEAD']).trim()).toBe(hash);
+    await commit(repo, 'Detached only', { ...selection, amend: { head: hash, ref: 'HEAD' } });
+    expect(runGit(repo, ['rev-parse', 'HEAD']).trim()).not.toBe(hash);
+    expect(runGit(repo, ['rev-parse', 'main']).trim()).toBe(hash);
+  });
+
+  it('filters a selected branch by paths missing from the current checkout', async () => {
+    const repo = await repoWith({ [PLAIN]: 'base\n' });
+    runGit(repo, ['checkout', '-b', 'feature']);
+    write(repo, BRACKET, 'feature\n');
+    runGit(repo, ['add', '.']);
+    runGit(repo, ['commit', '-m', 'Add feature page']);
+    runGit(repo, ['checkout', 'main']);
+    const history = await getLog(repo, { to: 'refs/heads/feature', file: BRACKET });
+    expect(history.all.map((entry) => entry.message)).toEqual(['Add feature page']);
+    runGit(repo, ['checkout', 'feature']);
+    runGit(repo, ['rm', '--', ':(literal)' + BRACKET]);
+    runGit(repo, ['commit', '-m', 'Delete feature page']);
+    const deleted = await getLog(repo, { file: BRACKET });
+    expect(deleted.all.map((entry) => entry.message)).toEqual(['Delete feature page', 'Add feature page']);
+    expect((await getLog(repo, { file: 'missing.txt' })).all).toEqual([]);
+    await expect(getLog(repo, { file: '../outside.txt' })).rejects.toThrow('outside repository');
+  });
+
+  it('rejects an empty checkbox selection without committing the rest of the index', async () => {
+    const repo = await repoWith({ [PLAIN]: 'old\n' });
+    const head = runGit(repo, ['rev-parse', 'HEAD']).trim();
+    write(repo, PLAIN, 'keep staged\n');
+    runGit(repo, ['add', PLAIN]);
+    await expect(commit(repo, 'Empty selection', { files: [], stageFiles: [] })).rejects.toThrow('No selected files');
+    expect(runGit(repo, ['rev-parse', 'HEAD']).trim()).toBe(head);
+    expect(staged(repo)).toEqual([PLAIN]);
+  });
+
+  it('commits a checked deletion while a new unchecked file has the same path', async () => {
+    const repo = await repoWith({ [PLAIN]: 'old\n' });
+    runGit(repo, ['rm', '--cached', PLAIN]);
+    write(repo, PLAIN, 'replacement\n');
+    await commit(repo, 'Remove tracked copy', { files: [PLAIN], stageFiles: [] });
+    expect(runGit(repo, ['ls-tree', '--name-only', 'HEAD', '--', PLAIN]).trim()).toBe('');
+    expect(read(repo, PLAIN)).toBe('replacement\n');
+    expect(runGit(repo, ['status', '--porcelain']).trim()).toBe('?? ' + PLAIN);
+  });
+
+  it('refuses a stale selection before changing the tip or the other staged files', async () => {
+    const repo = await repoWith({ [PLAIN]: 'old\n', [BRACKET]: 'before\n' });
+    const head = runGit(repo, ['rev-parse', 'HEAD']).trim();
+    write(repo, PLAIN, 'unchosen\n');
+    write(repo, BRACKET, 'no longer staged\n');
+    runGit(repo, ['add', PLAIN]);
+    await expect(commit(repo, 'Correction', { amend: { head, ref: 'refs/heads/main' }, files: [BRACKET], stageFiles: [] })).rejects.toThrow('no longer staged');
+    expect(runGit(repo, ['rev-parse', 'HEAD']).trim()).toBe(head);
+    expect(staged(repo)).toEqual([PLAIN]);
+    expect(read(repo, BRACKET)).toBe('no longer staged\n');
+  });
+
+  it('filters the graph before pagination and keeps paths, bodies and merge parents intact', async () => {
+    const repo = await repoWith({ [PLAIN]: 'old\n', [BRACKET]: 'before\n' });
+    const root = runGit(repo, ['rev-parse', 'HEAD']).trim();
+    runGit(repo, ['checkout', '-b', 'feature/colors']);
+    write(repo, BRACKET, 'feature\n');
+    runGit(repo, ['commit', '-am', 'Add [colors]', '-m', 'First line\nSecond line', '--author=Lee <lee@example.test>']);
+    const branch = runGit(repo, ['rev-parse', 'HEAD']).trim();
+    runGit(repo, ['checkout', 'main']);
+    write(repo, PLAIN, 'main\n');
+    runGit(repo, ['commit', '-am', 'Edit page']);
+    const main = runGit(repo, ['rev-parse', 'HEAD']).trim();
+    expect((await getLog(repo, { to: 'main', search: branch.slice(0, 9) })).all).toEqual([]);
+    runGit(repo, ['merge', '--no-ff', 'feature/colors', '-m', 'Merge colors']);
+    const merge = await getLog(repo, { to: 'refs/heads/main', maxCount: 1 });
+    expect(merge.latest.parents).toEqual([main, branch]);
+    const result = await getLog(repo, { all: true, search: '[COLORS]', author: 'lee', file: BRACKET, maxCount: 1 });
+    expect(result.all).toHaveLength(1);
+    expect(result.latest).toMatchObject({ hash: branch, message: 'Add [colors]', body: 'First line\nSecond line', parents: [root], insertions: 1, deletions: 1 });
+    expect((await getLog(repo, { to: 'main', search: branch.slice(0, 9), maxCount: 1 })).latest.hash).toBe(branch);
+    expect((await getLog(repo, { all: true, file: PLAIN, author: 'lee' })).all).toEqual([]);
+    expect((await getLog(repo, { all: true, since: '2099-01-01T00:00:00Z' })).all).toEqual([]);
+  });
+
   it('fails without committing other staged files when a selected file became ignored', async () => {
     const repo = await repoWith({});
     const head = runGit(repo, ['rev-parse', 'HEAD']).trim();
@@ -683,11 +795,10 @@ describe.runIf(canRunGit())('file actions on a name that reads as a pattern', ()
       expect(await getPathsWithoutChanges(repo, ['note'])).toEqual([]);
     });
 
-    it('keeps every letter case of these variables out of the Git environment', async () => {
+    it.each(['upper', 'lower'])('keeps %s-case pathspec variables out of the Git environment', async (letterCase) => {
       const repo = await repoWith({});
       for (const name of PATHSPEC_MODES) {
-        vi.stubEnv(name, '1');
-        vi.stubEnv(name.toLowerCase(), '1');
+        vi.stubEnv(letterCase === 'upper' ? name : name.toLowerCase(), '1');
       }
       const env = await buildGitEnv(repo);
       expect(Object.keys(env).filter((name) => PATHSPEC_MODES.includes(name.toUpperCase()))).toEqual([]);
@@ -8346,7 +8457,7 @@ describe.runIf(canRunGit())('commit comparisons', () => {
 
   it('keeps rename paths and original contents together, including whitespace in names', async () => {
     const { repository } = createRepositoryWithRemote();
-    const destination = ' new\nname.md';
+    const destination = process.platform === 'win32' ? ' new name.md' : ' new\nname.md';
     runGit(repository, ['mv', 'README.md', destination]);
     runGit(repository, ['commit', '-m', 'rename']);
     const hash = runGit(repository, ['rev-parse', 'HEAD']).trim();

@@ -30,7 +30,9 @@ import { useAnswerCommentJump, useCommentJumpComparison } from '@/hooks/useRevie
 import { GitDiffFindBar } from './GitDiffFindBar';
 import { EMPTY_COMPARISON_DIFF } from '../diffView/diffData';
 import type { DiffData, DiffScope, FileEntry } from '../diffView/types';
-import { CommitListPanel } from './CommitListPanel';
+import { CommitListPanel, CommitSummary } from './CommitListPanel';
+import { CommitLogToolbar, LogBranches } from './CommitLogToolbar';
+import type { CommitLogFilter } from '@/hooks/useCommitComparison';
 import { CommitDrillHeader } from './CommitDrillHeader';
 import { PullRequestDrillHeader } from './PullRequestDrillHeader';
 import { GitSidebarColumn } from './GitSidebarColumn';
@@ -134,8 +136,10 @@ export const UnifiedReviewScopeView: React.FC<UnifiedReviewScopeViewProps> = ({
   const [focusTarget, setFocusTarget] = React.useState<'drill' | 'list' | null>(null);
   const [commitLimit, setCommitLimit] = React.useState(COMMIT_PAGE_SIZE);
   const [liveRows, handleLiveRowChange] = useStackedLiveRows();
-  const fetchPaths = React.useMemo(() => (isWide ? new Set(selectedFilePath ? [selectedFilePath] : []) : expandedFiles),
-    [expandedFiles, isWide, selectedFilePath]);
+  const fetchPaths = React.useMemo(() => {
+    if (activeDiffScope === 'commit' && !drilledCommit) return new Set<string>();
+    return isWide ? new Set(selectedFilePath ? [selectedFilePath] : []) : expandedFiles;
+  }, [activeDiffScope, drilledCommit, expandedFiles, isWide, selectedFilePath]);
 
   const { turnId, turnSessionId, reset: resetSelectedTurn } = useSelectedTurnDiff({
     visible,
@@ -216,10 +220,12 @@ export const UnifiedReviewScopeView: React.FC<UnifiedReviewScopeViewProps> = ({
     },
   });
 
-  const [prevScopeContext, setPrevScopeContext] = React.useState(`${activeDiffScope}:${effectiveDirectory ?? ''}`);
-  const scopeContext = `${activeDiffScope}:${effectiveDirectory ?? ''}`;
+  const runtimeKey = useGitStore((state) => state.runtimeKey);
+  const scopeContext = JSON.stringify([runtimeKey, activeDiffScope, effectiveDirectory, currentBranch]);
+  const [prevScopeContext, setPrevScopeContext] = React.useState(scopeContext);
   if (prevScopeContext !== scopeContext) {
     setPrevScopeContext(scopeContext);
+    setCommitLimit(COMMIT_PAGE_SIZE);
     setDrilledCommit(null);
     setPrDrilled(Boolean(selectedPr));
     setExpandedFiles(new Set());
@@ -255,7 +261,9 @@ export const UnifiedReviewScopeView: React.FC<UnifiedReviewScopeViewProps> = ({
     scrollTo(path);
   }, [expandTurnFile, scrollTo]);
 
-  const effectiveLayout: 'inline' | 'side-by-side' = diffLayoutPreference === 'side-by-side' ? 'side-by-side' : 'inline';
+  const effectiveLayout = diffLayoutPreference === 'dynamic'
+    ? (isWide ? 'side-by-side' : 'inline')
+    : diffLayoutPreference;
   const getLayoutForFile = React.useCallback((path: string): 'inline' | 'side-by-side' => {
     return diffFileLayout[path] ?? effectiveLayout;
   }, [diffFileLayout, effectiveLayout]);
@@ -271,7 +279,7 @@ export const UnifiedReviewScopeView: React.FC<UnifiedReviewScopeViewProps> = ({
   }, []);
 
   const { reviewedPaths, toggleReviewed } = useDiffReviewedFiles({
-    runtimeKey: useGitStore((state) => state.runtimeKey), directory: effectiveDirectory, activeDiffScope, changedFiles,
+    runtimeKey, directory: effectiveDirectory, activeDiffScope, changedFiles,
     filesReady: activeDiffScope === 'turn' ? turnDiffLoaded : comparison.files !== null,
     qualifiedBranchBase, currentBranch, selectedCommitHash, selectedPr, turnSessionId, turnId, comparisonFiles: comparison.files, lastTurnDiffData,
     onAutoUnreviewed: React.useCallback((paths: string[]) => setExpandedFiles((prev) => new Set([...prev, ...paths])), []),
@@ -593,8 +601,34 @@ export const UnifiedReviewScopeView: React.FC<UnifiedReviewScopeViewProps> = ({
     />
   ) : null;
 
+  const { filter, setFilter } = commitComparison;
+  const filterLog = (next: CommitLogFilter) => {
+    setCommitLimit(COMMIT_PAGE_SIZE);
+    setFilter(next);
+  };
+  const branchPicker = {
+    branches: branches?.all ?? [],
+    current: currentBranch,
+    selected: filter.ref,
+    onSelect: (ref?: string) => filterLog({ ...filter, ref }),
+  };
+  const refreshLog = () => {
+    void commitComparison.refresh();
+    if (effectiveDirectory) void fetchBranches(effectiveDirectory, git);
+  };
+
   const commitList = (
     <CommitListPanel
+      toolbar={(
+        <CommitLogToolbar
+          key={scopeContext}
+          branchPicker={isWide ? undefined : branchPicker}
+          filter={filter}
+          onFilter={filterLog}
+          onRefresh={refreshLog}
+          loading={commitComparison.loading}
+        />
+      )}
       commits={commitsList}
       selectedHash={selectedCommitHash}
       loading={commitComparison.loading}
@@ -602,16 +636,18 @@ export const UnifiedReviewScopeView: React.FC<UnifiedReviewScopeViewProps> = ({
       onSelectCommit={(commit) => {
         commentJump.done();
         chooseCommit(commit);
-        setDrilledCommit(commitDrillKey(commit.hash));
-        setFocusTarget('drill');
+        if (!isWide) {
+          setDrilledCommit(commitDrillKey(commit.hash));
+          setFocusTarget('drill');
+        }
       }}
       focusSelected={focusTarget === 'list'}
       onFocused={() => setFocusTarget(null)}
-      onRefresh={() => void commitComparison.refresh()}
+      onRefresh={refreshLog}
       onLoadMore={loadMoreCommits}
       hasMore={commitComparison.hasMore}
       actions={commitActions}
-      branchDivider={branchDivider}
+      branchDivider={Object.values(filter).some(Boolean) ? null : branchDivider}
     />
   );
 
@@ -637,7 +673,41 @@ export const UnifiedReviewScopeView: React.FC<UnifiedReviewScopeViewProps> = ({
 
   const renderBody = () => {
     if (activeDiffScope === 'commit') {
-      return renderDrillScope(commitList, commitHeader, commitDrilled, t('commitComparison.select'));
+      if (!isWide || commitDrilled) {
+        return renderDrillScope(commitList, commitHeader, commitDrilled, t('commitComparison.select'));
+      }
+      return (
+        <div className="flex min-h-0 flex-1 overflow-hidden" role="group" aria-label={t('gitView.history.log')}>
+          <div className="w-[18%] min-w-36 max-w-64 shrink-0 border-e border-edge-muted">
+            <LogBranches key={scopeContext} {...branchPicker} />
+          </div>
+          {commitList}
+          <div className="flex w-[27%] min-w-48 max-w-[30rem] shrink-0 flex-col border-s border-edge-muted">
+            {selectedCommit ? (
+              <>
+                <div className="flex min-h-0 flex-1 flex-col">
+                  {renderDiffEmptyOrError() ?? (visibleFiles.length === 0
+                    ? renderSelectPrompt(t('diffView.reviewed.allReviewed'))
+                    : (
+                      <FileTree
+                        changedFiles={visibleFiles}
+                        selectedFile={null}
+                        onSelectFile={(path) => {
+                          setSelectedFilePath(path);
+                          setDrilledCommit(commitDrillKey(selectedCommit.hash));
+                          setFocusTarget('drill');
+                        }}
+                        reviewedPaths={reviewedPaths}
+                        onToggleReviewed={toggleReviewed}
+                      />
+                    ))}
+                </div>
+                <CommitSummary commit={selectedCommit} actions={commitActions} />
+              </>
+            ) : renderSelectPrompt(t('commitComparison.select'))}
+          </div>
+        </div>
+      );
     }
 
     if (activeDiffScope === 'pr') {
@@ -690,7 +760,7 @@ export const UnifiedReviewScopeView: React.FC<UnifiedReviewScopeViewProps> = ({
             prCount={activeDiffScope === 'pr' ? comparison.files?.length ?? null : null}
             showCommitOption={!isVSCodeRuntime()}
             showBranchOption={showBranchOption}
-            hideStagedOption
+            gitPanel
             changeRequestTerm={prChangeRequestTerm}
             onScopeChange={(scope) => {
               resetSelectedTurn();

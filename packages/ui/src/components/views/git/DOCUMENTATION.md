@@ -177,24 +177,25 @@ operation contracts belong to the runtime APIs and source-control modules.
   `pendingTurnDiffFile`) and automatic scope coercion (for example, `branch`
   falling back to `working` when there is no other branch to compare) switch the
   active view without overwriting the saved default.
-- The sidebar's change tree uses the file tree's rows (`ChangesTreeRows`): whole
-  names, sideways scroll, the status letter before the file icon and the revert
-  stage and review buttons in an end lane that takes no width and fades in on
-  hover. A reviewed file shows its check at rest at the row's very end, where
-  the review button sits on hover. It shows no line counts; the open diff's
-  header has them.
-- A diff header's stage button is its last control, after the "Reviewed" mark.
-  In the sidebar tree the review button is last, so the reviewed check needs no
-  empty column after it to stay where the button appears. The expand chevron and the click area that opens a diff
-  never hold it.
-- Commits and pull requests drill down the same way (`GitDrillHeader`). Wide:
-  the sidebar lists commits or pull requests, picking one turns the sidebar
-  into that item's file tree under a header with an icon-only back button, and
-  the right side shows the selected file. Narrow: the list, then the item's
-  files as accordions under the same header (windowed from 1,000 files, as in
-  `diffView/DOCUMENTATION.md`). Pull requests are listed in
-  `PullRequestListPanel` instead of a dropdown; a pull request selected from
-  elsewhere (a handoff or the branch's own) opens drilled in.
+- The working tree shows a checkbox on each file, folder and group. A click
+  changes the Git index in that repository. Checked entries belong to the
+  commit. Partly staged files have a checked index entry and an unchecked
+  working-tree entry. Untracked files have a separate section and share
+  working-tree review marks. File and folder names still open the diff or
+  expand the folder. Revert and review remain at the end of the row.
+- Amend reads the current tip and its original message. Its text stays separate
+  from the regular draft per runtime, directory and branch. Confirmation names
+  the branch and tip. The request includes the full object ID and ref. Abandoning an amendment restores
+  the draft. An amendment without checked files changes the message only.
+  Commit and push uses the ordinary publish flow after a successful local write.
+- Wide Commit log shows a branch filter, a graph and the selected commit's
+  files and metadata. Choosing a branch filters history without checking it out.
+  Search, author, local start date and literal path filters apply before the
+  page limit. The graph draws edges to parents present in the result. File
+  selection opens the tree and diff under a back button (`GitDrillHeader`). The
+  narrow panel offers the branch picker above the log and drills into file
+  accordions on commit selection. Pull requests drill into files in both
+  layouts. Lists of 1,000 files and up are windowed.
 - The panel header's toolbar holds the scope, review and sync controls; the
   branch picker sits in the row below, next to the identity. When the toolbar
   still does not fit, the scope label truncates rather than overflowing onto
@@ -277,7 +278,7 @@ operation contracts belong to the runtime APIs and source-control modules.
   to `document`, which never scrolls here: a long diff rendered its first rows
   only, and find could not bring a match further down into view.
 - A changed file entry in working changes is a repository directory, a
-  section (`staged` or `unstaged`) and a path (`workingEntry.ts`). Its key is
+  section (`staged`, `unstaged` or `untracked`) and a path (`workingEntry.ts`). Its key is
   built and read only there, and is the one name for the entry in selection,
   expansion, section refs, stepping and find. The key is the section's id
   followed by the path, and the id carries the repository's length before its
@@ -288,10 +289,10 @@ operation contracts belong to the runtime APIs and source-control modules.
   `useProjectRepositories` lists, each as one row (icon, name, branch, ahead
   and behind, changed-file count, and a hover stage-all button when it has
   unstaged files) over its indented tree (`RepositoryRows.tsx`,
-  `useGitPanelRepositories`). When a listed repository has only unstaged files,
-  the redundant `Changes` header is omitted and files sit directly under the
-  repository row; once a repository has staged files, quiet non-sticky
-  indented `Staged` and `Changes` sub-headers appear. Nested repositories
+  `useGitPanelRepositories`). A repository with only edits to tracked files
+  omits the redundant `Changes` header. Staged entries and untracked files have
+  their own groups. The repository's stage-all action includes tracked edits
+  and untracked files together. Nested repositories
   without changes are one collapsed row at the end, a repository whose read
   failed is a row with Retry, one still loading is not shown, and one line
   says when discovery stopped before it had looked everywhere. A View Options
@@ -494,9 +495,12 @@ old folder reaches the new server.
 
 Git operations and inline diffs share the same working-tree loop: staging files or hunks, reviewing edits, and committing. Merging them into the retained `git` surface removes the tab-switch ping-pong, adapts automatically between narrow inline accordions and wide master-detail without a manual tree toggle, and keeps `DiffViewOptionsMenu` (`equalizer-2`) separate from repository operations in `···`.
 
-### Why inline Commits scope with right-click actions and not History/Graph dialogs
+### Why the graph lives in the log
 
-The History modal duplicated the `commit` comparison scope, and the commit-graph canvas added maintenance without matching how people inspect history in the panel. Moving commit list browsing directly into the `commit` scope (with right-click context menu and header `···` actions for checkout, branch creation, cherry-pick, revert, and reset) removes both modals and the lane-assignment canvas.
+The commit scope owns selection, filtering and comparison. Each row draws the
+parent edges from the history page already loaded, so the graph scrolls with
+the list and updates when a page arrives. Checking out, creating a branch,
+cherry-picking, reverting and resetting remain explicit actions.
 
 ### Why a collapsible desktop commit dock
 
@@ -546,20 +550,11 @@ Rendering offscreen rows as placeholders took the card from 1,835 to about
 when it swaps; `StackedDiffWindow`'s placeholder has its own height, which is
 why the working list does not reuse it.
 
-### Why the stage button ends the row and not starts it
+### Why checkboxes have their own hit areas
 
-Staging asks nothing, and the row start is where people reach for the expand
-chevron. With the stage button first and the chevron 8px after it, a click
-meant to open a diff staged the file instead (#7869). The sidebar tree had the
-same trap at the other end: its stage lane faded in over the status letter,
-inside the row's open-diff area, as the Files tree's hover menu does. A lane
-that reserved its own width after the row button fixed that but left every
-status letter standing a column away from the pane's end. The letter now sits
-before the file icon, so no status a reader aims at is under the end lane, and
-the lane fades in over the end of the name like the Files tree's menu. The
-tree's lane ends with the review button: the reviewed check shown at rest has
-to be exactly where that button appears, and only the row's end gives that
-without an empty column beside the check.
+The checkbox stays visible in a dedicated slot. Earlier hover actions could
+cover the file status and intercept a click meant to open the diff (#7869).
+The checkbox stops propagation and the review check stays at the end of the row.
 
 ### Why find keys per entry and not per path in working changes
 

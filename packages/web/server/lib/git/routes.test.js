@@ -188,6 +188,29 @@ it.each([
   expect(load).not.toHaveBeenCalled();
 });
 
+it('passes an amendment with the reviewed tip and only the selected staged paths', async () => {
+  const { app, getRoute } = createRouteRegistry();
+  const commit = vi.fn().mockResolvedValue({ success: true });
+  registerGitIndexWriteRoutes(app, async () => ({ commit }));
+  const amend = { head: 'a'.repeat(40), ref: 'refs/heads/main', message: 'New subject' };
+  const body = { amend, files: ['one.ts'], stageFiles: [] };
+  const submit = async (payload) => {
+    const response = createMockResponse();
+    await getRoute('POST', '/api/git/commit')({ query: { directory: '/repo' }, body: payload }, response);
+    return response.statusCode;
+  };
+  expect(await submit({ ...body, amend: { ...amend, head: 'HEAD' } })).toBe(400);
+  expect(await submit({ ...body, amend: { head: amend.head, message: amend.message } })).toBe(400);
+  expect(await submit({ ...body, amend: { ...amend, ref: 'refs/remotes/origin/main' } })).toBe(400);
+  expect(await submit({ ...body, message: 'New commit' })).toBe(400);
+  expect(await submit({ ...body, addAll: true })).toBe(400);
+  expect(await submit({ ...body, stageFiles: ['other.ts'] })).toBe(400);
+  expect(await submit({ amend, stageFiles: [] })).toBe(400);
+  expect(commit).not.toHaveBeenCalled();
+  expect(await submit(body)).toBe(200);
+  expect(commit).toHaveBeenCalledExactlyOnceWith('/repo', amend.message, { files: body.files, stageFiles: [], amend: { head: amend.head, ref: amend.ref }, addAll: undefined });
+});
+
 it('streams a complete non-repository status beside valid repository statuses', async () => {
   const { app, getRoute } = createRouteRegistry();
   registerGitRoutes(app);

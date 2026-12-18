@@ -15,6 +15,7 @@ import { savedListScrollOffset, useListScrollMemory } from '@/hooks/useListScrol
 import { OverlayScrollbar } from '@/components/ui/OverlayScrollbar';
 import { Icon } from '@/components/icon/Icon';
 import { ChangeRow } from './ChangeRow';
+import { isUntrackedStatusFile } from './changeStatus';
 import { ChangesGroupHeader } from './ChangesGroupHeader';
 import { ChangesTreeDirectoryRow, ChangesTreeFileRow } from './ChangesTreeRows';
 import { ProgressiveRows } from './ProgressiveRows';
@@ -184,16 +185,16 @@ export const ChangesPanel: React.FC<ChangesPanelProps> = ({
     [visibleGroups]
   );
 
-  const repositoriesWithStaged = React.useMemo(() => {
+  const repositoriesWithHeaders = React.useMemo(() => {
     if (!nestedInRepositories) return null;
     const staged = new Set<string>();
     for (const group of visibleGroups) {
-      if (group.statsScope === 'staged' && group.repository) {
+      if ((group.statsScope === 'staged' || (alwaysTree && group.entries.some(isUntrackedStatusFile))) && group.repository) {
         staged.add(group.repository);
       }
     }
     return staged;
-  }, [nestedInRepositories, visibleGroups]);
+  }, [alwaysTree, nestedInRepositories, visibleGroups]);
 
   const rows = React.useMemo<PanelRow[]>(() => {
     const result: PanelRow[] = [];
@@ -208,7 +209,7 @@ export const ChangesPanel: React.FC<ChangesPanelProps> = ({
         nestedInRepositories
         && group.statsScope === 'working'
         && group.repository
-        && !repositoriesWithStaged?.has(group.repository)
+        && !repositoriesWithHeaders?.has(group.repository)
       );
       if (!hideHeader) {
         result.push({ type: 'header', key: `header:${group.id}`, groupIndex, first: result.length === 0 || result[result.length - 1]?.type === 'extra' });
@@ -262,7 +263,7 @@ export const ChangesPanel: React.FC<ChangesPanelProps> = ({
     }
 
     return result;
-  }, [collapsedDirectories, collapsedGroups, hiddenGroups, isTreeView, nestedInRepositories, onRevertAll, repositoriesWithStaged, revertGroups, rowsAfter, rowsBefore, trees, visibleGroups]);
+  }, [collapsedDirectories, collapsedGroups, hiddenGroups, isTreeView, nestedInRepositories, onRevertAll, repositoriesWithHeaders, revertGroups, rowsAfter, rowsBefore, trees, visibleGroups]);
 
   const rowCount = rows.length;
   const shouldVirtualize = rowCount >= CHANGE_LIST_VIRTUALIZE_THRESHOLD;
@@ -422,7 +423,7 @@ export const ChangesPanel: React.FC<ChangesPanelProps> = ({
             actions={{
               stageLabel: t(group.actionSymbol === '+' ? 'gitView.changes.stageDirectoryAria' : 'gitView.changes.unstageDirectoryAria', { path: directory.path }),
               stageTooltip: t(group.actionSymbol === '+' ? 'contextTooltips.git.stageFolder' : 'contextTooltips.git.unstageFolder'),
-              stageIcon: group.actionSymbol === '+' ? 'add' : 'subtract',
+              staged: group.actionSymbol === '-',
               onStage: () => group.onActionAll(directoryPaths),
               revert: canRevert ? {
                 label: t('gitView.changes.revertDirectoryAria', { path: directory.path }),
@@ -559,7 +560,7 @@ export const ChangesPanel: React.FC<ChangesPanelProps> = ({
             actions={{
               stageLabel: group.getActionLabel(file.path),
               stageTooltip: t(group.actionSymbol === '+' ? 'contextTooltips.git.stageFile' : 'contextTooltips.git.unstageFile'),
-              stageIcon: group.actionSymbol === '+' ? 'add' : 'subtract',
+              staged: group.actionSymbol === '-',
               onStage: () => group.onActionFile(file.path),
               revert: group.showRevertActions !== false ? {
                 label: t('gitView.changes.revertFileAria', { path: file.path }),

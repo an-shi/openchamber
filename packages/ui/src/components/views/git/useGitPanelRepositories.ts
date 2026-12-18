@@ -13,7 +13,9 @@ import type { RepositoryListing } from './RepositoryRows';
 import { useRepositoryChangeGroups } from './useRepositoryChangeGroups';
 import { useWorkingChangeActions } from './useWorkingChangeActions';
 import { useWorkingDiffFreshness } from './useWorkingDiffFreshness';
-import type { WorkingEntry } from './workingEntry';
+import { workingSectionId, type WorkingEntry } from './workingEntry';
+import type { WorkingChangesGroup } from './workingChangeGroups';
+import { isUntrackedStatusFile } from './changeStatus';
 
 export function useGitPanelRepositories(options: {
   owner: ReturnType<typeof useProjectRepositories>;
@@ -62,9 +64,22 @@ export function useGitPanelRepositories(options: {
     if (listsRepositories || !active) return withFiles;
     return active.files.length > 0 ? [active] : [];
   }, [active, listsRepositories, withFiles]);
-  const changeGroups = useRepositoryChangeGroups({
+  const sourceGroups = useRepositoryChangeGroups({
     repositories: displayedWithFiles, named: listsRepositories, revertingOf, t, onMove: move, onRevertFile: revertOne, onViewDiff,
   });
+
+  const changeGroups = React.useMemo(() => sourceGroups.flatMap((group): WorkingChangesGroup[] => {
+    if (group.section !== 'unstaged') return [group];
+    const untracked = group.entries.filter(isUntrackedStatusFile);
+    if (!untracked.length) return [group];
+    const tracked = group.entries.filter((file) => !isUntrackedStatusFile(file));
+    return [
+      ...(tracked.length ? [{ ...group, entries: tracked }] : []),
+      { ...group, id: workingSectionId(group.repository, 'untracked'), section: 'untracked',
+        title: t('gitView.changes.untrackedTitle'), entries: untracked,
+        actionAllLabel: tracked.length ? t('gitView.changes.stageDirectoryAria', { path: t('gitView.changes.untrackedTitle') }) : group.actionAllLabel },
+    ];
+  }), [sourceGroups, t]);
 
   const directories = React.useMemo(() => repositories.map((repository) => repository.directory), [repositories]);
   const { contentRevisionOf: hintedRevisionOf } = useWorkingDiffFreshness({ visible, root, directories, clearDiffCache });

@@ -48,14 +48,23 @@ export const registerGitIndexWriteRoutes = (app: Application, getGitLibraries: (
       if (!directory || !isString(directory)) {
         return res.status(400).json({ error: 'directory parameter is required' });
       }
-      const { message, addAll, files, stageFiles } = isPlainObject(req.body) ? req.body : {};
+      const { message: subject, amend, addAll, files, stageFiles } = isPlainObject(req.body) ? req.body : {};
       if (req.body == null) throw new TypeError('Request body is missing');
-      if (!message || !isString(message)) {
+      if (amend !== undefined && (!isPlainObject(amend) || !isString(amend.head) || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(amend.head)
+        || !isString(amend.ref) || (amend.ref !== 'HEAD' && !amend.ref.startsWith('refs/heads/'))
+        || subject !== undefined || addAll || !Array.isArray(files) || !files.every((file) => isString(file) && file.length > 0)
+        || !Array.isArray(stageFiles) || stageFiles.length !== 0)) {
+        return res.status(400).json({ error: 'Amend requires the original commit and a list of staged files.' });
+      }
+      const message = isPlainObject(amend) ? amend.message : subject;
+      const target = isPlainObject(amend) && isString(amend.head) && isString(amend.ref)
+        ? { head: amend.head, ref: amend.ref } : undefined;
+      if (!isString(message) || !message.trim()) {
         return res.status(400).json({ error: 'message is required' });
       }
       const result = await track(directory, async () => {
         const { commit } = await getGitLibraries();
-        return commit(directory, message, { addAll, files, stageFiles });
+        return commit(directory, message, { addAll, files, stageFiles, amend: target });
       });
       res.json(result);
     } catch (error) {

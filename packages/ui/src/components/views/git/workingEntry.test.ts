@@ -23,6 +23,7 @@ describe('the identity of a changed file entry', () => {
   test('a key reads back as the entry it was built from, whatever the path and the folder hold', () => {
     const entries: WorkingEntry[] = [
       { repository: API, section: 'unstaged', path: 'notes: draft.md' },
+      { repository: WEB, section: 'untracked', path: 'notes: draft.md' },
       { repository: API, section: 'staged', path: 'staged:7:/work/api:nested.ts' },
       { repository: API, section: 'unstaged', path: 'two\nlines.txt' },
       { repository: '/work/odd:name\nhere', section: 'staged', path: 'a:b' },

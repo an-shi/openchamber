@@ -1,4 +1,4 @@
-export type WorkingSection = 'staged' | 'unstaged';
+export type WorkingSection = 'staged' | 'unstaged' | 'untracked';
 
 export type WorkingEntry = {
   repository: string;
@@ -6,7 +6,7 @@ export type WorkingEntry = {
   path: string;
 };
 
-const SECTIONS: readonly WorkingSection[] = ['staged', 'unstaged'];
+const SECTIONS: readonly WorkingSection[] = ['staged', 'unstaged', 'untracked'];
 
 export const workingSectionId = (repository: string, section: WorkingSection): string => (
   `${section}:${repository.length}:${repository}`

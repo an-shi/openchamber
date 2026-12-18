@@ -37,7 +37,7 @@ export const isConflictedStatusFile = (file: StatusFile): boolean => {
   return index === 'U' || working === 'U' || (index === 'A' && working === 'A') || (index === 'D' && working === 'D');
 };
 
-const isUntrackedStatusFile = (file: StatusFile): boolean =>
+export const isUntrackedStatusFile = (file: StatusFile): boolean =>
   file.index?.trim() === '?' || file.working_dir?.trim() === '?';
 
 // external: https://git-scm.com/docs/git-rebase#Documentation/git-rebase.txt---autostash Rebase requires a clean tracked working tree; untracked files do not block it.

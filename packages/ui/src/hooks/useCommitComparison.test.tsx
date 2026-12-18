@@ -26,7 +26,7 @@ test('commit history asks for HEAD while the worktree is detached', async () => 
     refs: '', body: '', author_name: 'Test Author', author_email: 'test@example.com',
     filesChanged: 1, insertions: 0, deletions: 0, parents: [],
   };
-  const requestedRefs: Array<string | null> = [];
+  const queries: URLSearchParams[] = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = Object.assign(async (input: RequestInfo | URL) => {
     const url = new URL(input instanceof Request ? input.url : String(input), 'http://localhost');
@@ -36,7 +36,8 @@ test('commit history asks for HEAD while the worktree is detached', async () => 
     if (url.pathname !== '/api/git/log') {
       throw new Error(`Unexpected request ${url.pathname}`);
     }
-    requestedRefs.push(url.searchParams.get('to'));
+    queries.push(url.searchParams);
+    if (url.searchParams.has('search')) return Response.json({ all: [], latest: null, total: 0 });
     return Response.json({ all: [commit], latest: commit, total: 1 });
   }, originalFetch);
   const { createRoot } = await import('react-dom/client');
@@ -62,14 +63,30 @@ test('commit history asks for HEAD while the worktree is detached', async () => 
   });
   try {
     await render();
-    expect(requestedRefs).toEqual(['HEAD']);
+    expect(queries.map((query) => query.get('to'))).toEqual(['HEAD']);
     expect(captured.current?.commits.map((entry) => entry.hash)).toEqual([commit.hash]);
     expect(captured.current?.error).toBeNull();
 
     // A named branch keeps the qualified ref, so a same-named remote cannot win.
     branch = 'feature';
     await render();
-    expect(requestedRefs).toEqual(['HEAD', 'refs/heads/feature']);
+    expect(queries.map((query) => query.get('to'))).toEqual(['HEAD', 'refs/heads/feature']);
+
+    const filter = { ref: 'refs/remotes/origin/feature', search: 'absent', file: 'src/[id].ts', author: 'Lee', since: '2026-01-01' };
+    await act(async () => { captured.current?.setFilter(filter); });
+    expect(Object.fromEntries(queries.at(-1) ?? [])).toMatchObject({
+      to: filter.ref, search: filter.search, file: filter.file, author: filter.author, since: new Date('2026-01-01T00:00:00').toISOString(),
+    });
+    expect(captured.current?.selectedCommit).toBeNull();
+    expect(captured.current?.commits).toEqual([]);
+    await act(async () => { captured.current?.setFilter({ ref: 'all' }); });
+    expect(queries.at(-1)?.get('all')).toBe('true');
+    expect(queries.at(-1)?.has('to')).toBe(false);
+    expect(captured.current?.selectedCommit?.hash).toBe(commit.hash);
+    branch = 'next';
+    await render();
+    expect(queries.at(-1)?.get('to')).toBe('refs/heads/next');
+    expect(captured.current?.filter).toEqual({});
   } finally {
     await act(async () => { root.unmount(); });
     globalThis.fetch = originalFetch;

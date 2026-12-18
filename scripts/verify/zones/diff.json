@@ -320,15 +320,15 @@
     {
       "id": "layout",
       "name": "Diff layout",
-      "sources": ["packages/ui/src/components/views/GitView.tsx", "packages/ui/src/components/views/git/UnifiedWorkingChangesBody.tsx", "packages/ui/src/components/views/diffView/MultiFileDiffEntry.tsx", "packages/ui/src/components/chat/message/DiffViewToggle.tsx", "packages/ui/src/components/views/git/useGitPanelRepositories.ts", "packages/ui/src/components/views/git/useRepositoryChangeGroups.ts", "packages/ui/src/components/views/git/useWorkingChangeActions.ts", "packages/ui/src/components/views/git/workingChangeGroups.ts", "packages/ui/src/components/views/git/workingEntry.ts", "packages/ui/src/components/views/git/useCommitBox.ts", "packages/ui/src/hooks/useProjectRepositories.ts", "packages/ui/src/lib/projectRepositories.ts"],
+      "sources": ["packages/ui/src/components/views/GitView.tsx", "packages/ui/src/components/views/git/UnifiedWorkingChangesBody.tsx", "packages/ui/src/components/views/diffView/MultiFileDiffEntry.tsx", "packages/ui/src/components/chat/message/DiffViewToggle.tsx", "packages/ui/src/components/views/git/useGitPanelRepositories.ts", "packages/ui/src/components/views/git/useRepositoryChangeGroups.ts", "packages/ui/src/components/views/git/useWorkingChangeActions.ts", "packages/ui/src/components/views/git/workingChangeGroups.ts", "packages/ui/src/components/views/git/workingEntry.ts", "packages/ui/src/components/views/git/useCommitBox.ts", "packages/ui/src/hooks/useProjectRepositories.ts", "packages/ui/src/lib/projectRepositories.ts", "packages/ui/src/components/views/diffView/DiffFileToolbar.tsx"],
       "what": "A file's diff shows as one column or side by side.",
-      "reach": "Expand the Git panel, select a file in the tree, then point at its diff header and click the side-by-side button.",
-      "proof": "The diff switches to two columns and back.",
+      "reach": "Expand the Git panel, select a file in the tree and click Side-by-side view in the file toolbar.",
+      "proof": "The wide diff opens in two columns, switches to one column and back.",
       "scenarios": [
         {
           "id": "side-by-side",
           "kind": "path",
-          "title": "The side-by-side toggle splits the diff and joins it back",
+          "title": "A wide diff opens side by side, switches to unified and back",
           "steps": [
             {"do": "session.create", "as": "s", "title": "Diff split"},
             {"do": "session.send", "session": "s", "prompt": "Так, виправ у retry.ts."},
@@ -336,14 +336,18 @@
             {"do": "click", "on": "panel.surface", "surface": "git"},
             {"do": "click", "on": "diff.expandPanel"},
             {"do": "click", "on": "diff.treeRow", "path": "src/api/retry.ts"},
-            {"do": "see", "on": "diff.unified"},
-            {"do": "hover", "on": "diff.file", "text": "retry.ts"},
-            {"do": "click", "on": "diff.sideBySide"},
             {"do": "see", "on": "diff.split"},
             {"do": "see", "on": "diff.added", "text": "const isAbortError"},
+            {"do": "click", "on": "git.action", "label": "Next difference"},
+            {"do": "see", "on": "panel", "text": "2 / 2"},
+            {"do": "click", "on": "git.action", "label": "Previous difference"},
+            {"do": "see", "on": "panel", "text": "1 / 2"},
             {"do": "click", "on": "diff.sideBySide"},
             {"do": "see", "on": "diff.unified"},
-            {"do": "gone", "on": "diff.split"}
+            {"do": "gone", "on": "diff.split"},
+            {"do": "click", "on": "diff.sideBySide"},
+            {"do": "see", "on": "diff.split"},
+            {"do": "gone", "on": "diff.unified"}
           ]
         }
       ]
@@ -808,8 +812,8 @@
     {
       "id": "hunk",
       "name": "Hunk actions",
-      "sources": ["packages/ui/src/components/views/GitView.tsx", "packages/ui/src/components/views/git/UnifiedWorkingChangesBody.tsx", "packages/ui/src/components/views/diffView/", "packages/ui/src/components/views/git/HunkActions.tsx", "packages/ui/src/components/views/pierreDiff/useHunkActionTargets.ts", "packages/ui/src/components/views/pierreDiff/useDiffAnnotations.ts", "packages/ui/src/components/views/pierreDiff/css.ts", "packages/ui/src/components/views/git/useGitPanelRepositories.ts", "packages/ui/src/components/views/git/useRepositoryChangeGroups.ts", "packages/ui/src/components/views/git/useWorkingChangeActions.ts", "packages/ui/src/components/views/git/workingChangeGroups.ts", "packages/ui/src/components/views/git/workingEntry.ts", "packages/ui/src/components/views/git/useCommitBox.ts", "packages/ui/src/hooks/useProjectRepositories.ts", "packages/ui/src/lib/projectRepositories.ts"],
-      "what": "Pointing at a hunk of a diff in the Git panel shows Discard and Stage for that hunk alone, or Unstage on a staged file's diff.",
+      "sources": ["packages/ui/src/components/views/GitView.tsx", "packages/ui/src/components/views/git/UnifiedWorkingChangesBody.tsx", "packages/ui/src/components/views/diffView/", "packages/ui/src/components/views/git/HunkActions.tsx", "packages/ui/src/components/views/pierreDiff/useHunkActionTargets.ts", "packages/ui/src/components/views/pierreDiff/useDiffAnnotations.ts", "packages/ui/src/components/views/pierreDiff/css.ts", "packages/ui/src/components/views/git/useGitPanelRepositories.ts", "packages/ui/src/components/views/git/useRepositoryChangeGroups.ts", "packages/ui/src/components/views/git/useWorkingChangeActions.ts", "packages/ui/src/components/views/git/workingChangeGroups.ts", "packages/ui/src/components/views/git/workingEntry.ts", "packages/ui/src/components/views/git/useCommitBox.ts", "packages/ui/src/hooks/useProjectRepositories.ts", "packages/ui/src/lib/projectRepositories.ts", "packages/ui/src/components/views/git/IndexCheckbox.tsx"],
+      "what": "A checkbox on each hunk stages or unstages just that change. Discard asks for confirmation.",
       "reach": "Open a changed file in the Git panel, point at a hunk, click Stage or Discard over its last line; the staged part shows under Staged.",
       "proof": "Stage moves only that hunk to the file's entry under Staged; Unstage takes it back out; Discard, after its confirm, puts only that hunk back to the committed text on disk.",
       "scenarios": [

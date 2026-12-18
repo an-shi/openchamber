@@ -3865,7 +3865,7 @@ export async function unstageFiles<Paths>(directory: string, paths: Paths) {
   });
 }
 
-export async function commit(directory: string, message: string, options: { files?: unknown; stageFiles?: unknown; addAll?: unknown } = {}) {
+export async function commit(directory: string, message: string, options: { files?: unknown; stageFiles?: unknown; addAll?: unknown; amend?: { head: string; ref: string } | undefined } = {}) {
   return withGitIndexMutationQueue(directory, async () => {
     const { directoryPath, directoryGit, repoRoot, git } = await createRepositoryGitContext(directory);
     const [localUserName, localUserEmail] = await Promise.all([
@@ -3903,6 +3903,8 @@ export async function commit(directory: string, message: string, options: { file
 
       if (options.addAll) {
         await git.add('.');
+      } else if (options.amend === undefined && Array.isArray(options.files) && !requestedFiles.length) {
+        throw new Error('No selected files are available to commit. Refresh git status and try again.');
       } else if (requestedFiles.length > 0) {
         filesToCommit = Array.from(new Set(await Promise.all(requestedFiles.map(async (filePath) => {
           const fileContext = await resolveGitFileContext(directoryPath, directoryGit, filePath, repoRoot, { acceptUntrackedDirectory: true });
@@ -3918,6 +3920,15 @@ export async function commit(directory: string, message: string, options: { file
 
         const status = await git.status();
         const fileStatusByPath = new Map(status.files.map((file) => [file.path, file]));
+        const stagedFiles = status.files.filter((file) => file.index.trim() && file.index !== '?');
+        if (requestedStageFiles?.length === 0) {
+          const stagedPaths = new Set(stagedFiles.map((file) => file.path));
+          if (filesToCommit.some((path) => path.endsWith('/')
+            ? !stagedFiles.some((file) => file.path.startsWith(path))
+            : !stagedPaths.has(path))) {
+            throw new Error('The selection is no longer staged. Refresh Git status and try again.');
+          }
+        }
         filesToCommit = expandDirectoryEntries(filesToCommit, status.files.map((file) => file.path));
 
         if (filesToCommit.length === 0) {
@@ -3927,11 +3938,8 @@ export async function commit(directory: string, message: string, options: { file
         if (requestedStageFiles) {
           commitFromIndexOnly = true;
           const selectedFileSet = new Set(filesToCommit);
-          const otherStagedPaths = Array.from(new Set(status.files
-            .filter((file) => {
-              const indexStatus = (file.index || '').trim();
-              return indexStatus && indexStatus !== '?' && !selectedFileSet.has(file.path);
-            })
+          const otherStagedPaths = Array.from(new Set(stagedFiles
+            .filter((file) => !selectedFileSet.has(file.path))
             .flatMap((file) => (file.from ? [file.path, file.from] : [file.path]))
             .filter((repoPath) => !selectedFileSet.has(repoPath))));
 
@@ -3963,7 +3971,15 @@ export async function commit(directory: string, message: string, options: { file
           ? filesToCommit.map(literalPathspec)
           : undefined;
 
-      const result = await git.commit(message, commitArgs);
+      if (options.amend) {
+        const [head, ref] = (await git.raw(['rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD'])).trim().split(/\r?\n/);
+        if (head !== options.amend.head || ref !== options.amend.ref) {
+          throw new Error('HEAD changed. Reload the last commit before amending it.');
+        }
+      }
+      const result = options.amend === undefined
+        ? await git.commit(message, commitArgs)
+        : await git.commit(message, filesToCommit.length ? ['--amend'] : ['--amend', '--only']);
 
       if (temporarilyUnstagedEntries) {
         await restoreIndexEntries(feedGit, temporarilyUnstagedEntries).catch((restoreError) => {
@@ -6214,178 +6230,84 @@ export async function getLog(directory: string, options: LogOptions = {}) {
 
   try {
     const maxCount = options.maxCount || 50;
-
-    if (options.all) {
-      const logArgs = [
-        'log',
-        `--max-count=${maxCount}`,
-        '--all',
-        '--topo-order',
-        '--date=iso',
-        '--pretty=format:%x1e%H%x1f%P%x1f%an%x1f%ae%x1f%ad%x1f%s%x1f%D',
-        '--shortstat',
-      ];
-
-      const rawLog = await git.raw(logArgs);
-      const records = rawLog
-        .split('\x1e')
-        .map((e) => e.trim())
-        .filter(Boolean);
-
-      const entries = [];
-      for (const record of records) {
-        const lines = record.split('\n').filter((l) => l.trim().length > 0);
-        const header = lines.shift() || '';
-        const [hash, parentsRaw, author_name, author_email, date, message, refsRaw] =
-          header.split('\x1f');
-        if (!hash) continue;
-
-        const parents = parentsRaw ? parentsRaw.trim().split(' ').filter(Boolean) : [];
-        const refs = refsRaw ? refsRaw.trim() : '';
-
-        let filesChanged = 0;
-        let insertions = 0;
-        let deletions = 0;
-        for (const line of lines) {
-          const filesMatch = line.match(/(\d+)\s+files?\s+changed/);
-          const insertMatch = line.match(/(\d+)\s+insertions?\(\+\)/);
-          const deleteMatch = line.match(/(\d+)\s+deletions?\(-\)/);
-          if (filesMatch) filesChanged = parseInt(filesMatch[1] ?? '', 10);
-          if (insertMatch) insertions = parseInt(insertMatch[1] ?? '', 10);
-          if (deleteMatch) deletions = parseInt(deleteMatch[1] ?? '', 10);
+    const historyPath = async (file: string) => {
+      if (path.resolve(directoryPath) !== repoRoot) {
+        try {
+          return (await resolveGitFileContext(directoryPath, directoryGit, file, repoRoot)).repoPath;
+        } catch (error) {
+          if (errorField(error, 'code') !== GIT_PATH_NOT_FOUND) throw error;
         }
-
-        entries.push({
-          hash,
-          date: date || '',
-          message: message || '',
-          refs,
-          body: '',
-          author_name: author_name || '',
-          author_email: author_email || '',
-          filesChanged,
-          insertions,
-          deletions,
-          parents,
-        });
       }
-
-      return { all: entries, latest: entries[0] || null, total: entries.length };
-    }
-
-    const pathspec = options.file
-      ? literalPathspec((await resolveGitFileContext(directoryPath, directoryGit, options.file, repoRoot)).repoPath)
-      : undefined;
+      validateRepositoryFilePaths(repoRoot, [file]);
+      return toGitPath(path.relative(repoRoot, path.resolve(repoRoot, file)));
+    };
+    const pathspec = options.file ? literalPathspec(await historyPath(options.file)) : undefined;
 
     const checkRef = async (ref: string) => {
-      try {
-        const out = await git.raw(['rev-parse', '--verify', ref]);
-        return Boolean(out && out.trim());
-      } catch {
-        return false;
-      }
+      const probe = await runGitCommand(repoRoot, ['rev-parse', '--verify', '--quiet', '--end-of-options', ref]);
+      return probe.success;
     };
-    if (!options.to && !(await checkRef('HEAD'))) {
+    const to = options.to || 'HEAD';
+    if (!options.all && !options.to && !(await checkRef('HEAD'))) {
       const unborn = await git.raw(['symbolic-ref', '-q', 'HEAD']).then(() => true, () => false);
       if (unborn) return { all: [], latest: null, total: 0 };
     }
-
-    const resolvedFrom = await resolveBaseRefForLog(options.from, checkRef);
-
-    if (options.to) {
-      const probe = await runGitCommand(repoRoot, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${options.to}^{commit}`]);
+    const from = options.all ? undefined : await resolveBaseRefForLog(options.from, checkRef);
+    if (!options.all && options.to) {
+      const probe = await runGitCommand(repoRoot, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${to}^{commit}`]);
       if (!probe.success && probe.exitCode === 1) {
-        throw Object.assign(new Error(`Revision '${options.to}' not found`), { code: 'revision_not_found' });
+        throw Object.assign(new Error(`Revision '${to}' not found`), { code: 'revision_not_found' });
       }
       if (!probe.success) throw new Error(probe.message || 'Failed to verify revision');
     }
 
-    const baseLog = options.to && !resolvedFrom
-      ? await git.log([`--max-count=${maxCount}`, options.to, ...(pathspec ? ['--follow', '--', pathspec] : [])])
-      : await git.log({ maxCount, from: resolvedFrom, to: options.to, file: pathspec, symmetric: false });
-
-    const logArgs = [
-      'log',
-      `--max-count=${maxCount}`,
-      '--date=iso',
-      '--pretty=format:%x1e%H%x1f%P%x1f%an%x1f%ae%x1f%ad%x1f%s',
-      '--shortstat'
-    ];
-
-    if (resolvedFrom && options.to) {
-      logArgs.push(`${resolvedFrom}..${options.to}`);
-    } else if (resolvedFrom) {
-      logArgs.push(`${resolvedFrom}..HEAD`);
-    } else if (options.to) {
-      logArgs.push(options.to);
-    }
-
-    if (pathspec) {
-      logArgs.push('--follow', '--', pathspec);
-    }
-
-    const rawLog = await git.raw(logArgs);
-    const records = rawLog
-      .split('\x1e')
-      .map((entry) => entry.trim())
-      .filter(Boolean);
-
-    const statsMap = new Map<string, DiffStats & { filesChanged: number; parents: string[] }>();
-
-    records.forEach((record) => {
-      const lines = record.split('\n').filter((line) => line.trim().length > 0);
-      const header = lines.shift() || '';
-      const [hash, parentsRaw] = header.split('\x1f');
-      const parents = parentsRaw ? parentsRaw.trim().split(' ').filter(Boolean) : [];
-      if (!hash) {
-        return;
+    const query = options.search?.trim();
+    let target: string | undefined;
+    if (query && /^[\da-f]{4,64}$/i.test(query)) {
+      const match = await runGitCommand(repoRoot, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${query}^{commit}`]);
+      const hash = match.stdout.trim();
+      if (match.success && hash.startsWith(query.toLowerCase())) {
+        const contains = async (ref: string) => {
+          const result = await runGitCommand(repoRoot, ['merge-base', '--is-ancestor', '--', hash, ref]);
+          if (!result.success && result.exitCode !== 1) throw new Error(result.message || 'Failed to check commit ancestry');
+          return result.success;
+        };
+        if (options.all || (await contains(to) && !(from && await contains(from)))) target = hash;
       }
+    }
+    const args = [
+      'log', `--max-count=${maxCount}`, '--shortstat',
+      `--pretty=format:%x00%H%x00%P%x00%an%x00%ae%x00%aI%x00%s%x00%D%x00%b%x00${maxCount === 1 ? '%B' : ''}%x00`,
+      '--fixed-strings', '--regexp-ignore-case',
+    ];
+    if (options.author) args.push(`--author=${options.author}`);
+    if (options.since) args.push(`--since=${options.since}`);
+    if (query && !target) args.push(`--grep=${query}`);
+    if (pathspec) args.push('--follow');
+    if (target) args.push('--no-walk', target);
+    else if (options.all) args.push('--all', '--topo-order');
+    else {
+      if (options.to && !from) args.push('--topo-order');
+      args.push('--end-of-options', from ? `${from}..${to}` : to);
+    }
+    args.push('--');
+    if (pathspec) args.push(pathspec);
 
-      let filesChanged = 0;
-      let insertions = 0;
-      let deletions = 0;
-
-      lines.forEach((line) => {
-        const filesMatch = line.match(/(\d+)\s+files?\s+changed/);
-        const insertMatch = line.match(/(\d+)\s+insertions?\(\+\)/);
-        const deleteMatch = line.match(/(\d+)\s+deletions?\(-\)/);
-
-        if (filesMatch) {
-          filesChanged = parseInt(filesMatch[1] ?? '', 10);
-        }
-        if (insertMatch) {
-          insertions = parseInt(insertMatch[1] ?? '', 10);
-        }
-        if (deleteMatch) {
-          deletions = parseInt(deleteMatch[1] ?? '', 10);
-        }
+    const fields = (await git.raw(args)).split('\0');
+    const entries = [];
+    for (let index = 1; index < fields.length; index += 10) {
+      const [hash, parents, author_name, author_email, date, message, refs, body, rawMessage, stat] = fields.slice(index, index + 10);
+      if (!hash || stat === undefined) throw new Error('Incomplete Git log entry');
+      entries.push({
+        hash, parents: parents?.split(' ').filter(Boolean) ?? [],
+        author_name: author_name ?? '', author_email: author_email ?? '', date: date ?? '',
+        message: message ?? '', refs: refs ?? '', body: body?.trimEnd() ?? '', rawMessage: rawMessage?.trimEnd() || undefined,
+        filesChanged: Number(stat.match(/(\d+)\s+files?\s+changed/)?.[1] ?? 0),
+        insertions: Number(stat.match(/(\d+)\s+insertions?\(\+\)/)?.[1] ?? 0),
+        deletions: Number(stat.match(/(\d+)\s+deletions?\(-\)/)?.[1] ?? 0),
       });
-
-      statsMap.set(hash, { filesChanged, insertions, deletions, parents });
-    });
-
-    const merged = baseLog.all.map((entry) => {
-      const stats = statsMap.get(entry.hash) || { filesChanged: 0, insertions: 0, deletions: 0, parents: [] };
-      return {
-        hash: entry.hash,
-        date: entry.date,
-        message: entry.message,
-        refs: entry.refs || '',
-        body: entry.body || '',
-        author_name: entry.author_name,
-        author_email: entry.author_email,
-        filesChanged: stats.filesChanged,
-        insertions: stats.insertions,
-        deletions: stats.deletions,
-        parents: stats.parents || [],
-      };
-    });
-
-    return {
-      all: merged,
-      latest: merged[0] || null,
-      total: baseLog.total
-    };
+    }
+    return { all: entries, latest: entries[0] || null, total: entries.length };
   } catch (error) {
     if (errorField(error, 'code') !== 'revision_not_found') console.error('Failed to get log:', error);
     throw error;

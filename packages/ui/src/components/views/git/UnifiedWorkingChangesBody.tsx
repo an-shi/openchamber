@@ -6,7 +6,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import { MultiFileDiffEntry } from '../diffView/MultiFileDiffEntry';
 import { useReadingAnchor } from '@/hooks/useReadingAnchor';
-import { StageActionButton, WorkingChangeRow, type WorkingRowActions } from './WorkingChangeRow';
+import { IndexCheckbox } from './IndexCheckbox';
+import { WorkingChangeRow, type WorkingRowActions } from './WorkingChangeRow';
 import { useIntersectionRows } from '@/hooks/useIntersectionRows';
 import { STAGED_ORIGIN, WORKING_ORIGIN } from './workingCommentOrigins';
 import { GitDiffFindBar } from './GitDiffFindBar';
@@ -392,7 +393,8 @@ export const UnifiedWorkingChangesBody: React.FC<UnifiedWorkingChangesBodyProps>
     const map = new Map<string, WorkingChangesGroup>();
     for (const group of groups) {
       if (group.statsScope === 'working' && group.entries.length > 0) {
-        map.set(group.repository, group);
+        const previous = map.get(group.repository);
+        map.set(group.repository, previous ? { ...group, entries: [...previous.entries, ...group.entries] } : group);
       }
     }
     return map;
@@ -417,12 +419,12 @@ export const UnifiedWorkingChangesBody: React.FC<UnifiedWorkingChangesBodyProps>
     const isCollapsed = collapsedGroups.has(group.id);
     const paths = group.entries.map((entry) => entry.path);
     return (
-      <div className={cn('flex items-center gap-1.5 select-none', nested ? 'h-7 ps-5 pe-2.5' : 'h-8 px-2.5')}>
-        <StageActionButton
-          symbol={group.actionSymbol}
+      <div className={cn('flex items-center gap-1.5 select-none', nested ? 'h-7 ps-5 pe-2.5' : 'h-8 px-3')}>
+        <IndexCheckbox
+          checked={group.actionSymbol === '-'}
           label={group.actionAllLabel}
           tooltip={group.actionAllLabel}
-          onClick={() => group.onActionAll(paths)}
+          onChange={() => group.onActionAll(paths)}
         />
         <button
           type="button"
@@ -497,11 +499,11 @@ export const UnifiedWorkingChangesBody: React.FC<UnifiedWorkingChangesBodyProps>
         onToggleReviewed={(_path, diff) => toggleAndAdvance(entry, diff)}
         {...findPropsFor(entry)}
         trailingAction={
-          <StageActionButton
-            symbol={group.actionSymbol}
+          <IndexCheckbox
+            checked={group.actionSymbol === '-'}
             label={group.getActionLabel(file.path)}
             tooltip={t(group.actionSymbol === '+' ? 'contextTooltips.git.stageFile' : 'contextTooltips.git.unstageFile')}
-            onClick={() => group.onActionFile(file.path)}
+            onChange={() => group.onActionFile(file.path)}
           />
         }
         extraFileActions={
@@ -602,15 +604,15 @@ export const UnifiedWorkingChangesBody: React.FC<UnifiedWorkingChangesBodyProps>
     </div>
   );
 
-  const repositoriesWithStaged = React.useMemo(() => {
+  const repositoriesWithHeaders = React.useMemo(() => {
     const staged = new Set<string>();
     for (const group of visibleGroups) {
-      if (group.statsScope === 'staged') staged.add(group.repository);
+      if (group.section !== 'unstaged') staged.add(group.repository);
     }
     return staged;
   }, [visibleGroups]);
   const isGroupHeaderHidden = (group: WorkingChangesGroup): boolean => (
-    Boolean(repositories) && group.statsScope === 'working' && !repositoriesWithStaged.has(group.repository)
+    Boolean(repositories) && group.statsScope === 'working' && !repositoriesWithHeaders.has(group.repository)
   );
   const isGroupCollapsed = (group: WorkingChangesGroup): boolean => (
     !isGroupHeaderHidden(group) && collapsedGroups.has(group.id)
@@ -718,7 +720,7 @@ export const UnifiedWorkingChangesBody: React.FC<UnifiedWorkingChangesBodyProps>
 
   if (groups.every((group) => group.entries.length === 0)) {
     if (!repositories) {
-      return <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-4">{emptySlot}</div>;
+      return <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-4"><div className="min-h-0 flex-1 overflow-y-auto">{emptySlot}</div>{commitSlot}</div>;
     }
     return (
       <ScrollableOverlay outerClassName="flex-1 min-h-0" className="px-4 pb-4" disableHorizontal preventOverscroll>
@@ -726,6 +728,7 @@ export const UnifiedWorkingChangesBody: React.FC<UnifiedWorkingChangesBodyProps>
           {blocks.map((block) => (block.row ? <React.Fragment key={block.repository}>{renderRepositoryRow(block.row, block !== blocks[0])}</React.Fragment> : null))}
           {emptySlot}
           <RepositoryListEnd listing={repositories} />
+          {commitSlot}
         </div>
       </ScrollableOverlay>
     );

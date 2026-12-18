@@ -345,9 +345,12 @@ const GitViewBody: React.FC<GitViewProps> = ({
     targetFilePath,
   });
   const diffFileLayout = useUIStore((state) => state.diffFileLayout);
+  const effectiveDiffLayout = diffLayoutPreference === 'dynamic'
+    ? (isWide ? 'side-by-side' : 'inline')
+    : diffLayoutPreference;
   const getWorkingLayoutForFile = React.useCallback((path: string): 'inline' | 'side-by-side' => (
-    diffFileLayout[path] ?? (diffLayoutPreference === 'side-by-side' ? 'side-by-side' : 'inline')
-  ), [diffFileLayout, diffLayoutPreference]);
+    diffFileLayout[path] ?? effectiveDiffLayout
+  ), [diffFileLayout, effectiveDiffLayout]);
 
   const [reviewDialogOpen, setReviewDialogOpen] = React.useState(false);
   const [unreviewedOnly, setUnreviewedOnly] = React.useState(false);
@@ -1007,9 +1010,10 @@ const GitViewBody: React.FC<GitViewProps> = ({
   }, [gitmojiEmojis, settingsGitmojiEnabled]);
   const {
     commitMessage, setCommitMessage, generatedHighlights, clearGeneratedHighlights, commitAction, isGeneratingMessage,
-    commit: handleCommit, generate: handleGenerateCommitMessage,
+    commit: handleCommit, generate: handleGenerateCommitMessage, amending, readingHead, toggleAmend, confirmation: amendConfirmation,
   } = useCommitBox({
     directory: gitDirectory,
+    branch: status?.current,
     stagedPaths: stagedChangeEntries.map((file) => file.path),
     logMaxCount: logMaxCountLocal,
     recovery: operationRecovery,
@@ -1690,7 +1694,6 @@ const GitViewBody: React.FC<GitViewProps> = ({
     void openEditorAtWorking(filePath, diffData, staged, repository);
   }, [activateRepository, openEditorAtWorking]);
 
-  const effectiveDiffLayout: 'inline' | 'side-by-side' = diffLayoutPreference === 'side-by-side' ? 'side-by-side' : 'inline';
   const totalWorkingFileCount = changeEntries.length;
   const hasWorkingChanges = totalWorkingFileCount > 0;
   const showWorkingReviewAction = hasWorkingChanges && Boolean(currentSessionId) && !isMobile && !isVSCodeRuntime();
@@ -1813,6 +1816,9 @@ const GitViewBody: React.FC<GitViewProps> = ({
   const commitSlot = (
     <CommitSection
       stagedCount={stagedCount}
+      amending={amending}
+      readingHead={readingHead}
+      onToggleAmend={toggleAmend}
       commitMessage={commitMessage}
       onCommitMessageChange={setCommitMessage}
       generatedHighlights={generatedHighlights}
@@ -1930,7 +1936,10 @@ const GitViewBody: React.FC<GitViewProps> = ({
             />
           ) : (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-4">
-              <GitEmptyState key={opening.count} onOpenStashes={() => setIsStashesDialogOpen(true)} />
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <GitEmptyState key={opening.count} onOpenStashes={() => setIsStashesDialogOpen(true)} />
+              </div>
+              {gitDirectory && toggleAmend ? commitSlot : null}
             </div>
           )}
         </>
@@ -2077,6 +2086,7 @@ const GitViewBody: React.FC<GitViewProps> = ({
       </Dialog>
 
       {publishChooser.context ? <PublishDialog context={publishChooser.context} onSelect={publishChooser.settle} /> : null}
+      {amendConfirmation}
       {publishChooser.confirmDialog}
       <ContributorDestinationDialog
         candidates={contributorDestination.candidates}

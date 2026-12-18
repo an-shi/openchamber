@@ -1,6 +1,8 @@
 import React from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
+import { captureRuntimeInstance } from '@/lib/runtime-switch';
+import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import { toast } from '@/components/ui';
 import {
   readGitViewSnapshot, rememberGitViewSnapshot, subscribeGitViewSnapshots, type GitViewSnapshot,
@@ -50,6 +52,7 @@ export function usePerRepository<Value>(): [(directory: string | null | undefine
 
 export function useCommitBox(options: {
   directory: string | null | undefined;
+  branch?: string | null;
   stagedPaths: readonly string[];
   logMaxCount: number;
   recovery: Pick<ReturnType<typeof useGitOperationRecovery>, 'start'>;
@@ -61,7 +64,7 @@ export function useCommitBox(options: {
   onCommitted: () => void;
   onGenerated: () => void;
 }) {
-  const { directory, stagedPaths, logMaxCount, recovery, publish, celebration, subjectFor, describeResult, setPublishing, onCommitted, onGenerated } = options;
+  const { directory, branch, stagedPaths, logMaxCount, recovery, publish, celebration, subjectFor, describeResult, setPublishing, onCommitted, onGenerated } = options;
   const { git } = useRuntimeAPIs();
   const { t } = useI18n();
   const { fetchStatus, fetchBranches, fetchLog, bumpIndexRevision } = useGitStore(useShallow((state) => ({
@@ -73,13 +76,49 @@ export function useCommitBox(options: {
   const draft = React.useSyncExternalStore(subscribeGitViewSnapshots, () => draftOf(directory));
   const [committingIn, setCommittingIn] = usePerRepository<CommitKind>();
   const [generatingIn, setGeneratingIn] = usePerRepository<true>();
-  const shownRef = React.useRef(directory);
-  shownRef.current = directory;
+  const confirmation = useConfirmDialog();
+  const [amendIn, setAmendIn] = usePerRepository<{ head: string; ref: string; message: string }>();
+  const [readingIn, setReadingIn] = usePerRepository<true>();
+  const runtimeKey = useGitStore((state) => state.runtimeKey);
+  const amendKey = JSON.stringify([runtimeKey, directory, branch]);
+  const amend = amendIn(amendKey);
+  const shownRef = React.useRef(amendKey);
+  shownRef.current = amendKey;
+
+  const toggleAmend = async () => {
+    if (!directory || !branch || !git.getGitLog || readingIn(amendKey)) return;
+    if (amend) {
+      setAmendIn(amendKey, null);
+      return;
+    }
+    const current = captureRuntimeInstance();
+    setReadingIn(amendKey, true);
+    try {
+      const { latest } = await git.getGitLog(directory, { maxCount: 1 });
+      if (!current() || shownRef.current !== amendKey) return;
+      if (!latest) {
+        toast.error(t('commitComparison.noCommits'));
+        return;
+      }
+      setAmendIn(amendKey, {
+        head: latest.hash, ref: branch === 'HEAD' ? 'HEAD' : 'refs/heads/' + branch,
+        message: latest.rawMessage ?? [latest.message, latest.body].filter(Boolean).join('\n\n'),
+      });
+    } catch (error) {
+      if (current()) toast.error(t('commitComparison.loadError'), { description: error instanceof Error ? error.message : undefined });
+    } finally {
+      setReadingIn(amendKey, null);
+    }
+  };
 
   const setCommitMessage = React.useCallback((next: string | ((current: string) => string)) => {
     if (!directory) return;
+    if (amend) {
+      setAmendIn(amendKey, { ...amend, message: next instanceof Function ? next(amend.message) : next });
+      return;
+    }
     writeDraft(directory, { commitMessage: next instanceof Function ? next(draftOf(directory).commitMessage) : next });
-  }, [directory]);
+  }, [amend, amendKey, directory, setAmendIn]);
   const clearGeneratedHighlights = React.useCallback(() => {
     if (directory && draftOf(directory).generatedHighlights.length > 0) writeDraft(directory, { generatedHighlights: [] });
   }, [directory]);
@@ -92,29 +131,41 @@ export function useCommitBox(options: {
 
   const commit = async ({ pushAfter, origin }: CommitOptions = {}) => {
     if (!directory) return;
-    const message = draftOf(directory).commitMessage.trim();
+    if (readingIn(amendKey) || committingIn(directory)) return;
+    const message = (amend?.message ?? draftOf(directory).commitMessage).trim();
     if (!message) {
       toast.error(t('gitView.toast.enterCommitMessage'));
       return;
     }
     const files = [...stagedPaths].sort();
-    if (files.length === 0) {
+    if (!files.length && !amend) {
       toast.error(t('gitView.toast.stageFileToCommit'));
       return;
     }
 
+    const current = captureRuntimeInstance();
+    if (amend) {
+      const confirmed = await confirmation.confirm({
+        title: t('gitView.commit.amend'),
+        message: t('gitView.commit.amendConfirm', { hash: branch + ' · ' + amend.head.slice(0, 8) }),
+        action: t('gitView.commit.amend'),
+        destructive: true,
+      });
+      if (!confirmed || !current() || shownRef.current !== amendKey) return;
+    }
     const named = (text: string) => describeResult(directory, text);
     setCommittingIn(directory, pushAfter ? 'commitAndPush' : 'commit');
     const pushRecovery = pushAfter ? recovery.start() : null;
     let outcome: 'pending' | 'local' | 'published' = 'pending';
     try {
       if (!git.createGitCommit) throw new Error('Git commit is unavailable on this runtime');
-      const created = await git.createGitCommit(directory, message, { files, stageFiles: [] });
+      const created = await git.createGitCommit(directory, message, { files, stageFiles: [], amend: amend ?? undefined });
+      if (!current()) return;
       outcome = 'local';
       bumpIndexRevision(directory);
-      bumpIndexRevision(directory);
-      const deletion = celebration.committed(created.summary, { pushAfter, origin, named });
-      writeDraft(directory, { commitMessage: '', generatedHighlights: [] });
+      const deletion = celebration.committed(created.summary, { pushAfter, origin, named, amended: Boolean(amend) });
+      if (amend) setAmendIn(amendKey, null);
+      else writeDraft(directory, { commitMessage: '', generatedHighlights: [] });
 
       if (pushAfter) {
         if (!pushRecovery) {
@@ -175,7 +226,7 @@ export function useCommitBox(options: {
       const subject = message.subject?.trim() ?? '';
       const generatedHighlights = Array.isArray(message.highlights) ? message.highlights : [];
       writeDraft(directory, subject ? { commitMessage: subjectFor(subject), generatedHighlights } : { generatedHighlights });
-      if (shownRef.current === directory) onGenerated();
+      if (shownRef.current === amendKey) onGenerated();
     } catch (error) {
       console.error('[git-generation][browser] GitView generate handler failed', {
         message: error instanceof Error ? error.message : String(error),
@@ -188,8 +239,12 @@ export function useCommitBox(options: {
   };
 
   return {
-    commitMessage: draft.commitMessage,
-    generatedHighlights: draft.generatedHighlights,
+    amending: Boolean(amend),
+    readingHead: Boolean(readingIn(amendKey)),
+    toggleAmend: branch && git.getGitLog && git.createGitCommit ? toggleAmend : undefined,
+    confirmation: confirmation.dialog,
+    commitMessage: amend?.message ?? draft.commitMessage,
+    generatedHighlights: amend ? NO_DRAFT.generatedHighlights : draft.generatedHighlights,
     setCommitMessage,
     clearGeneratedHighlights,
     commitAction: committingIn(directory),

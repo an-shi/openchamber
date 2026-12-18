@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { useCommitComparison } from '@/hooks/useCommitComparison';
+import { type CommitLogFilter, useCommitComparison } from '@/hooks/useCommitComparison';
 import type { GitLogEntry } from '@/lib/api/types';
 
 interface RequestedCommitComparisonOptions {
@@ -37,5 +37,9 @@ export function useRequestedCommitComparison({
         setRequested(null);
         select(commit);
     }, [select]);
-    return { commitComparison, selectedCommitHash, chooseCommit };
+    const setFilter = (next: CommitLogFilter) => {
+        setRequested(null);
+        commitComparison.setFilter(next);
+    };
+    return { commitComparison: { ...commitComparison, setFilter }, selectedCommitHash, chooseCommit };
 }

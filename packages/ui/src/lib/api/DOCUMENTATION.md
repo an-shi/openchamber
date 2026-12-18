@@ -6,6 +6,8 @@
 
 ## Invariants
 
+- Git log filters apply to the requested history before the page limit. A single entry can carry `rawMessage` so the amend editor preserves line breaks in the subject. Readers of older responses can join the subject and body.
+- A commit with an explicit file selection takes only the requested staged entries when `stageFiles` is empty. An empty selection is valid for a message-only amendment. An amendment binds the expected commit ID and branch ref (or detached `HEAD`) in `amend`. Web and Electron use the server write queue. Surfaces without commit and history operations omit the amend control.
 - A runtime without an operation omits the member, and every caller treats absent as unsupported. Optional members are capabilities, not a fallback path: Git diff batches, content search, worktree setup, managed SSH inventory, transport bindings and trackers are each absent on at least one shipped surface.
 - A failed read throws. An authoritative empty answer is the only kind of empty answer, so a fetch failure never becomes an empty list (for example `SourceControlAPI.providers` throws rather than answering `[]`).
 - A batch isolates its items. `getGitDiffs` returns one entry per path and `referencesAcross` reports a folder it could not read in `repositories`; one failed item never removes or blocks the others.

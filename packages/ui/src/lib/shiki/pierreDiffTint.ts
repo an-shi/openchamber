@@ -35,14 +35,14 @@ export const PIERRE_DIFF_TINT_CSS = `
   }
 
   [data-diff-span] {
-    --diffs-bg-addition-emphasis: light-dark(
+    --diffs-bg-addition-emphasis: var(--oc-diff-word-tint, light-dark(
       rgb(from var(--diffs-addition-base) r g b / 0.1),
       rgb(from var(--diffs-addition-base) r g b / 0.14)
-    );
-    --diffs-bg-deletion-emphasis: light-dark(
+    ));
+    --diffs-bg-deletion-emphasis: var(--oc-diff-word-tint, light-dark(
       rgb(from var(--diffs-deletion-base) r g b / 0.1),
       rgb(from var(--diffs-deletion-base) r g b / 0.14)
-    );
+    ));
   }
 `;
 

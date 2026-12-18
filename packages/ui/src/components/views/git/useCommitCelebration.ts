@@ -13,11 +13,11 @@ export function useCommitCelebration() {
 
   const committed = (
     summary: { insertions: number; deletions: number },
-    { pushAfter, origin, named = (message) => message }: { pushAfter?: boolean; origin?: HTMLElement; named?: (message: string) => string },
+    { pushAfter, origin, amended, named = (message) => message }: { pushAfter?: boolean; amended?: boolean; origin?: HTMLElement; named?: (message: string) => string },
   ): boolean => {
-    const line = copy ? netDeletionLine(copy, summary, getCurrentIntlLocale(), seed()) : null;
+    const line = copy && !amended ? netDeletionLine(copy, summary, getCurrentIntlLocale(), seed()) : null;
     if (line) toast.success(named(line.title), { description: line.description });
-    else toast.success(named(t('gitView.toast.commitCreated')));
+    else toast.success(named(t(amended ? 'gitView.commit.amended' : 'gitView.toast.commitCreated')));
     if (line && !pushAfter) triggerFireworks({ kind: 'deletion', origin });
     return line !== null;
   };

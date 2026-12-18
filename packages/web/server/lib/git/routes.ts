@@ -1928,6 +1928,9 @@ export function registerGitRoutes(app: Application, {
         from: textOf(req.query.from),
         to: textOf(req.query.to),
         file: textOf(req.query.file),
+        search: textOf(req.query.search),
+        author: textOf(req.query.author),
+        since: textOf(req.query.since),
         all
       });
       res.json(log);

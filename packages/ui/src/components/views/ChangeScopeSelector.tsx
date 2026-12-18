@@ -24,7 +24,7 @@ interface ChangeScopeSelectorProps {
     prCount: number | null;
     showCommitOption: boolean;
     showBranchOption: boolean;
-    hideStagedOption?: boolean;
+    gitPanel?: boolean;
     changeRequestTerm: ChangeRequestTerm;
     onScopeChange?: (scope: PendingDiffScope) => void;
 }
@@ -40,7 +40,7 @@ export const ChangeScopeSelector = React.memo<ChangeScopeSelectorProps>(({
     prCount,
     showCommitOption,
     showBranchOption,
-    hideStagedOption = false,
+    gitPanel = false,
     changeRequestTerm,
     onScopeChange,
 }) => {
@@ -54,7 +54,7 @@ export const ChangeScopeSelector = React.memo<ChangeScopeSelectorProps>(({
             ? (showsHistoricalTurn ? t('diffView.scope.earlierTurn') : t('diffView.scope.lastTurn'))
             : scope === 'branch'
                 ? t('diffView.scope.branch')
-                : scope === 'commit' ? t('commitComparison.mode') : t('diffView.scope.changed');
+                : scope === 'commit' ? t(gitPanel ? 'gitView.history.log' : 'commitComparison.mode') : t('diffView.scope.changed');
 
     return (
         <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -102,7 +102,7 @@ export const ChangeScopeSelector = React.memo<ChangeScopeSelectorProps>(({
                             <span className="typography-meta text-muted-foreground">{workingCount}</span>
                         </span>
                     </DropdownMenuRadioItem>
-                    {!hideStagedOption && (
+                    {!gitPanel && (
                         <DropdownMenuRadioItem value="staged">
                             <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
                                 <span>{t('diffView.scope.staged')}</span>
@@ -113,7 +113,7 @@ export const ChangeScopeSelector = React.memo<ChangeScopeSelectorProps>(({
                     {showCommitOption && (
                         <DropdownMenuRadioItem value="commit">
                             <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
-                                <span>{t('commitComparison.mode')}</span>
+                                <span>{t(gitPanel ? 'gitView.history.log' : 'commitComparison.mode')}</span>
                                 <span className="typography-meta text-muted-foreground">{commitCount ?? '…'}</span>
                             </span>
                         </DropdownMenuRadioItem>

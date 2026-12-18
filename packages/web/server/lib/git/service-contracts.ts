@@ -294,6 +294,9 @@ export interface SnapshotOptions {
   oldValue?: string;
 }
 export interface LogOptions {
+  search?: string | undefined;
+  author?: string | undefined;
+  since?: string | undefined;
   maxCount?: number | undefined;
   all?: boolean;
   file?: string | undefined;
