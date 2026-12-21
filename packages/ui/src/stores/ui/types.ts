@@ -399,7 +399,7 @@ export interface UIStore {
   setContextEditorTreeWidth: (width: number) => void;
   setGitSidebarWidth: (width: number) => void;
   setWorkflowsSidebarWidth: (width: number) => void;
-  openContextSurface: (directory: string, mode: ContextPanelMode) => void;
+  openContextSurface: (directory: string, mode: ContextPanelMode, fileTabId?: string) => void;
   openContextPanelTab: (directory: string, tab: ContextPanelTabDescriptor, options?: { reveal?: boolean; recordReturn?: boolean }) => void;
   openTrackerItem: (directory: string, item: { url: string; key: string; label: string; targetDirectory: string | null }) => string | null;
   openContextDiff: (directory: string, filePath: string, staged?: boolean, scope?: PendingDiffScope | null) => void;

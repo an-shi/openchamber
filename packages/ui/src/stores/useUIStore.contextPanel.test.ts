@@ -51,6 +51,25 @@ describe('useUIStore preview file tabs', () => {
     expect(fileTabs().map((tab) => tab.targetPath)).toEqual(['/repo/keep.ts']);
   });
 
+  test('a header tab shows the requested file without toggling the workspace or touching other projects', () => {
+    const store = useUIStore.getState();
+    store.openContextSurface('/repo', 'file');
+    store.openContextFile('/repo', '/repo/one.ts');
+    store.openContextFile('/repo', '/repo/two.ts');
+    const [first, second] = fileTabs();
+    store.closeFileWorkspace();
+    store.openContextSurface('/repo', 'file', first.id);
+    expect(useUIStore.getState().contextPanelByDirectory['/repo'].activeTabId).toBe(first.id);
+    store.openContextSurface('/repo', 'file', second.id);
+    store.openContextSurface('/repo', 'file', second.id);
+    expect(useUIStore.getState().fileWorkspaceDirectory).toBe('/repo');
+    expect(useUIStore.getState().contextPanelByDirectory['/repo'].activeTabId).toBe(second.id);
+    store.closeFileWorkspace();
+    store.openContextSurface('/other', 'file', first.id);
+    expect(useUIStore.getState().fileWorkspaceDirectory).toBeNull();
+    expect(fileTabs().map((tab) => tab.id)).toEqual([first.id, second.id]);
+  });
+
   test('closing the last file leaves the tree open until the placeholder closes', () => {
     const store = useUIStore.getState();
     store.openContextSurface('/repo', 'file');

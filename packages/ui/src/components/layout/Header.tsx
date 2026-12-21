@@ -20,7 +20,7 @@ import { useSessionWorktreeStore } from '@/sync/session-worktree-store';
 import { formatSessionWorktreeBadge } from '@/sync/session-worktree-contract';
 import { useDirectoryStore as useAppDirectoryStore } from '@/stores/useDirectoryStore';
 import { isChatDirectoryForHome } from '@/lib/chatDirectories';
-import { MainSurfaceTitle } from './MainSurfaceTitle';
+import { BackToChatButton, HeaderChatTab, MainSurfaceTitle } from './MainSurfaceTitle';
 import { useOpenProjectLabel } from '@/components/session/useOpenProjectLabel';
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { useGitBranchLabel } from '@/stores/useGitStore';
@@ -79,7 +79,7 @@ type HeaderSessionSnapshot = {
   slug: string | null;
 };
 
-export const Header: React.FC<{ fileHeaderRef?: React.Ref<HTMLDivElement> }> = ({ fileHeaderRef }) => {
+export const Header: React.FC<{ fileHeaderRef?: React.Ref<HTMLDivElement>; filesActive?: boolean }> = ({ fileHeaderRef, filesActive = false }) => {
   streamPerfCount('ui.header.render');
   const { t, direction } = useI18n();
   const isSidebarOpen = useUIStore((state) => state.isSidebarOpen);
@@ -319,7 +319,7 @@ export const Header: React.FC<{ fileHeaderRef?: React.Ref<HTMLDivElement> }> = (
     ? draftTarget === 'chat'
     : isChatDirectoryForHome(sessionDirectory || selectedSessionDirectory, homeDirectory);
 
-  const showHeaderMetaRow = !isChatContext && !workStatusPanelVisible
+  const showHeaderMetaRow = !isChatContext && (!workStatusPanelVisible || Boolean(fileHeaderRef))
     && Boolean(activeProjectLabel || currentBranchLabel || spaceIdOfLocation(openDirectory) || nodeIdOfLocation(openDirectory) || (!isNewSessionDraftOpen && worktreeBadgeKind));
 
 
@@ -440,7 +440,6 @@ export const Header: React.FC<{ fileHeaderRef?: React.Ref<HTMLDivElement> }> = (
     return project?.label?.trim() || project?.path?.split('/').pop() || null;
   });
   const activeSurfaceHeader = React.useMemo<{ title: string; subtitle: string | null } | null>(() => {
-    if (fileHeaderRef) return { title: t('contextPanel.mode.files'), subtitle: activeProjectLabel };
     if (guestPage) return { title: guestPage.pageTitle ?? guestPage.name, subtitle: null };
     if (isScheduledSurfaceOpen) {
       return { title: t('sessions.scheduledTasks.dialog.title'), subtitle: null };
@@ -473,7 +472,7 @@ export const Header: React.FC<{ fileHeaderRef?: React.Ref<HTMLDivElement> }> = (
       return { title: overviewRunTitle ?? t('multirun.overview.headerTitle'), subtitle: t('multirun.overview.headerTitle') };
     }
     return null;
-  }, [activeProjectLabel, fileHeaderRef, guestPage, isArchiveSurfaceOpen, isIntegrationsCatalogSurfaceOpen, overviewRunTitle, runOverviewKey, isScheduledSurfaceOpen, isSourceBoardSurfaceOpen, isOverviewSurfaceOpen, isUsageStatsSurfaceOpen, spacesSurfaceProjectId, surfaceProjectLabel, t, worktreesSurfaceProjectId]);
+  }, [guestPage, isArchiveSurfaceOpen, isIntegrationsCatalogSurfaceOpen, overviewRunTitle, runOverviewKey, isScheduledSurfaceOpen, isSourceBoardSurfaceOpen, isOverviewSurfaceOpen, isUsageStatsSurfaceOpen, spacesSurfaceProjectId, surfaceProjectLabel, t, worktreesSurfaceProjectId]);
 
 
   const handleOpenDraftMiniChat = React.useCallback(() => {
@@ -730,6 +729,48 @@ export const Header: React.FC<{ fileHeaderRef?: React.Ref<HTMLDivElement> }> = (
     );
   }, [exportSession, requestSessionMove, runHeaderRetentionAction, t]);
 
+  const headerRenameForm = isRenamingHeaderSession ? (
+    <form
+      ref={headerRenameFormRef}
+      data-session-rename-form="header"
+      className="flex w-full min-w-0 items-center gap-2 leading-tight"
+      onPointerDown={(event) => event.stopPropagation()}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void saveHeaderSessionRename();
+      }}
+    >
+      <input
+        ref={focusHeaderRenameInput}
+        value={headerSessionTitleDraft}
+        onChange={(event) => setHeaderSessionTitleDraft(event.target.value)}
+        onKeyDown={(event) => handleSessionRenameKeyDown(event, () => setIsRenamingHeaderSession(false))}
+        placeholder={t('sessions.sidebar.session.menu.rename')}
+        className={cn(
+          'min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground',
+          sessionTabsEnabled && !isVSCode ? 'text-[0.8125rem] font-medium leading-4' : 'typography-ui-label text-[0.875rem] font-normal leading-tight',
+        )}
+      />
+      <button
+        type="submit"
+        aria-label={t('sessions.sidebar.session.rename.save')}
+        title={t('sessions.sidebar.session.rename.save')}
+        className="shrink-0 text-muted-foreground hover:text-foreground"
+      >
+        <Icon name="check" className="size-4" />
+      </button>
+      <button
+        type="button"
+        onClick={() => setIsRenamingHeaderSession(false)}
+        aria-label={t('sessions.sidebar.session.rename.cancel')}
+        title={t('sessions.sidebar.session.rename.cancel')}
+        className="shrink-0 text-muted-foreground hover:text-foreground"
+      >
+        <Icon name="close" className="size-4" />
+      </button>
+    </form>
+  ) : null;
+
   const renderDesktop = () => (
     <div
       onMouseDown={handleDragStart}
@@ -755,9 +796,9 @@ export const Header: React.FC<{ fileHeaderRef?: React.Ref<HTMLDivElement> }> = (
       />
       <div className="flex min-w-0 flex-1 items-center">
         {activeSurfaceHeader ? (
-          <MainSurfaceTitle {...activeSurfaceHeader} compact={Boolean(fileHeaderRef)} />
+          <MainSurfaceTitle {...activeSurfaceHeader} />
         ) : (isVSCode || !sessionTabsEnabled) ? (
-          <div className="app-region-no-drag me-3 flex min-w-0 max-w-full items-center gap-0.5 py-0.5 -my-0.5 text-start">
+          <div className={cn('app-region-no-drag me-3 flex min-w-0 items-center gap-0.5 py-0.5 -my-0.5 text-start', fileHeaderRef ? 'max-w-[35%]' : 'max-w-full')}>
             {isCurrentSessionAiRenaming ? <Icon name="loader-4" className="me-1 size-3 shrink-0 animate-spin text-primary" aria-label={t('sessions.aiRename.generating')} /> : null}
             {!isSidebarOpen ? (
               <Tooltip>
@@ -775,58 +816,23 @@ export const Header: React.FC<{ fileHeaderRef?: React.Ref<HTMLDivElement> }> = (
               <TooltipContent side="bottom"><TooltipLabelWithShortcut label={t('sessions.switcher.openAria')} shortcut={formatShortcutForDisplay(getEffectiveShortcutCombo('open_session_list', shortcutOverrides), '')} /></TooltipContent>
               </Tooltip>
             ) : null}
-            <div className="flex min-w-0 flex-col justify-center px-1">
+            <HeaderChatTab asTab={Boolean(fileHeaderRef) && !isRenamingHeaderSession} filesActive={filesActive}>
               {isRenamingHeaderSession ? (
-                <form
-                  ref={headerRenameFormRef}
-                  data-session-rename-form="header"
-                  className="flex w-full min-w-0 items-center gap-2 leading-tight"
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void saveHeaderSessionRename();
-                  }}
-                >
-                  <input
-                    ref={focusHeaderRenameInput}
-                    value={headerSessionTitleDraft}
-                    onChange={(event) => setHeaderSessionTitleDraft(event.target.value)}
-                    onKeyDown={(event) => handleSessionRenameKeyDown(event, () => setIsRenamingHeaderSession(false))}
-                    placeholder={t('sessions.sidebar.session.menu.rename')}
-                    className="min-w-0 flex-1 bg-transparent typography-ui-label text-[0.875rem] font-normal leading-tight outline-none placeholder:text-muted-foreground"
-                  />
-                  <button
-                    type="submit"
-                    aria-label={t('sessions.sidebar.session.rename.save')}
-                    title={t('sessions.sidebar.session.rename.save')}
-                    className="shrink-0 text-muted-foreground hover:text-foreground"
-                  >
-                    <Icon name="check" className="size-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsRenamingHeaderSession(false)}
-                    aria-label={t('sessions.sidebar.session.rename.cancel')}
-                    title={t('sessions.sidebar.session.rename.cancel')}
-                    className="shrink-0 text-muted-foreground hover:text-foreground"
-                  >
-                    <Icon name="close" className="size-4" />
-                  </button>
-                </form>
-              ) : isNewSessionDraftOpen ? null : (
+                headerRenameForm
+              ) : isNewSessionDraftOpen && !fileHeaderRef ? null : (
                 <span dir="auto" className="oc-ui-start-align oc-truncate typography-ui-label text-[0.875rem] font-normal leading-tight text-foreground max-w-full">
-                  {currentSessionTitle}
+                  {isNewSessionDraftOpen ? t('sessions.switcher.draftTitle') : currentSessionTitle}
                 </span>
               )}
               {showHeaderMetaRow ? (
                 <span className={cn(
                   'flex min-w-0 max-w-full items-center gap-1.5 truncate font-normal leading-tight',
-                  isNewSessionDraftOpen
+                  isNewSessionDraftOpen && !fileHeaderRef
                     ? 'typography-ui-label text-[0.875rem] text-foreground'
                     : 'typography-micro text-[0.65625rem] text-muted-foreground',
                 )}>
                   {activeProjectLabel ? <span dir="auto" className="truncate">{activeProjectLabel}</span> : null}
-                  <HeaderPlaceMark directory={openDirectory || null} branch={currentBranchLabel} draft={isNewSessionDraftOpen} />
+                  <HeaderPlaceMark directory={openDirectory || null} branch={currentBranchLabel} draft={isNewSessionDraftOpen && !fileHeaderRef} />
                   {!isNewSessionDraftOpen && worktreeBadgeKind ? (
                     <span className={cn(
                       "inline-flex min-w-0 items-center gap-0.5",
@@ -838,7 +844,7 @@ export const Header: React.FC<{ fileHeaderRef?: React.Ref<HTMLDivElement> }> = (
                   ) : null}
                 </span>
               ) : null}
-            </div>
+            </HeaderChatTab>
             <div className={cn(
               'flex h-[1.125rem] shrink-0 items-center justify-center',
               showHeaderMetaRow ? 'self-start' : 'self-center',
@@ -876,8 +882,10 @@ export const Header: React.FC<{ fileHeaderRef?: React.Ref<HTMLDivElement> }> = (
             </div>
           </div>
         ) : (
-          <div className="flex h-full min-w-0 flex-1 items-center gap-0.5 text-start">
+          <div className={cn('flex h-full min-w-0 items-center gap-0.5 text-start', fileHeaderRef ? 'me-2 max-w-[42%] flex-initial' : 'flex-1')}>
+            {filesActive && <BackToChatButton />}
             <SessionTabsStrip
+              filesActive={filesActive}
               renderMenu={renderSessionTabMenu}
               suppressActiveTabControls={isRenamingHeaderSession}
               menuReturnsFocus={() => !headerRenameOpenRef.current}
@@ -890,42 +898,7 @@ export const Header: React.FC<{ fileHeaderRef?: React.Ref<HTMLDivElement> }> = (
             >
             <div className="flex min-w-0 flex-col justify-center">
               {isRenamingHeaderSession ? (
-                <form
-                  ref={headerRenameFormRef}
-                  data-session-rename-form="header"
-                  className="flex w-full min-w-0 items-center gap-2 leading-tight"
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void saveHeaderSessionRename();
-                  }}
-                >
-                  <input
-                    ref={focusHeaderRenameInput}
-                    value={headerSessionTitleDraft}
-                    onChange={(event) => setHeaderSessionTitleDraft(event.target.value)}
-                    onKeyDown={(event) => handleSessionRenameKeyDown(event, () => setIsRenamingHeaderSession(false))}
-                    placeholder={t('sessions.sidebar.session.menu.rename')}
-                    className="min-w-0 flex-1 bg-transparent text-[0.8125rem] font-medium leading-4 outline-none placeholder:text-muted-foreground"
-                  />
-                  <button
-                    type="submit"
-                    aria-label={t('sessions.sidebar.session.rename.save')}
-                    title={t('sessions.sidebar.session.rename.save')}
-                    className="shrink-0 text-muted-foreground hover:text-foreground"
-                  >
-                    <Icon name="check" className="size-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsRenamingHeaderSession(false)}
-                    aria-label={t('sessions.sidebar.session.rename.cancel')}
-                    title={t('sessions.sidebar.session.rename.cancel')}
-                    className="shrink-0 text-muted-foreground hover:text-foreground"
-                  >
-                    <Icon name="close" className="size-4" />
-                  </button>
-                </form>
+                headerRenameForm
               ) : (
                 <span dir="auto" className="block oc-ui-start-align text-[0.8125rem] font-medium leading-4 text-foreground max-w-full">
                   {isNewSessionDraftOpen ? t('sessions.switcher.draftTitle') : currentSessionTitle}
@@ -936,18 +909,18 @@ export const Header: React.FC<{ fileHeaderRef?: React.Ref<HTMLDivElement> }> = (
           </div>
         )}
 
-        {activeSurfaceHeader || isVSCode || !sessionTabsEnabled ? (
-          <div ref={fileHeaderRef} className="flex min-w-0 flex-1 items-center" />
+        {fileHeaderRef || activeSurfaceHeader || isVSCode || !sessionTabsEnabled ? (
+          <div ref={fileHeaderRef} data-workspace-file-tabs={fileHeaderRef ? '' : undefined} className="flex min-w-0 flex-1 items-center" />
         ) : null}
 
         <div className="flex shrink-0 items-center gap-2">
-          {!isVSCode && !activeSurfaceHeader ? (
+          {!isVSCode && !activeSurfaceHeader && !filesActive ? (
             <>
               <HeaderContextUsage buttonClassName={DESKTOP_HEADER_ICON_BUTTON_CLASS} />
               <HeaderProjectControls buttonClassName={DESKTOP_HEADER_QUIET_ICON_BUTTON_CLASS} />
             </>
           ) : null}
-          {showMiniChatHeaderAction && !fileHeaderRef ? (
+          {showMiniChatHeaderAction && !filesActive ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
@@ -964,7 +937,7 @@ export const Header: React.FC<{ fileHeaderRef?: React.Ref<HTMLDivElement> }> = (
               </TooltipContent>
             </Tooltip>
           ) : null}
-          {!isVSCode && !fileHeaderRef ? (
+          {!isVSCode && !filesActive ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <button

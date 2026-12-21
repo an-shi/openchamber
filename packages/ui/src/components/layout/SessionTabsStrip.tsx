@@ -258,9 +258,10 @@ export const SessionTabsStrip: React.FC<{
   renderMenu: (args: SessionTabMenuArgs) => React.ReactNode;
   onMenuOpenChangeComplete?: (open: boolean) => void;
   suppressActiveTabControls?: boolean;
+  filesActive: boolean;
   menuReturnsFocus?: () => boolean;
   children: React.ReactNode;
-}> = ({ renderMenu, onMenuOpenChangeComplete, suppressActiveTabControls = false, menuReturnsFocus, children }) => {
+}> = ({ renderMenu, onMenuOpenChangeComplete, suppressActiveTabControls = false, filesActive, menuReturnsFocus, children }) => {
   const { t, direction } = useI18n();
   // external: https://docs.dndkit.com/presets/sortable/sortable-strategies RTL uses rectangle sorting because horizontal-list sorting assumes later items are farther right.
   const isRtl = direction === 'rtl';
@@ -324,9 +325,14 @@ export const SessionTabsStrip: React.FC<{
     return list;
   }, [tabIds, sessionsById]);
 
+  const closeFileWorkspace = useUIStore((state) => state.closeFileWorkspace);
   const handleSelect = React.useCallback((tab: SessionTab) => {
+    if (tab.id === currentSessionId) {
+      closeFileWorkspace();
+      return;
+    }
     setCurrentSession(tab.id, resolveGlobalSessionDirectory(tab.session));
-  }, [setCurrentSession]);
+  }, [closeFileWorkspace, currentSessionId, setCurrentSession]);
 
   const handleClose = React.useCallback((id: string) => {
     closeSessionTabAndActivateNeighbour(id);
@@ -348,13 +354,13 @@ export const SessionTabsStrip: React.FC<{
 
   const hasClosableTab = tabs.some((tab) => tab.id === currentSessionId) || (showDraftTab && tabs.length > 0);
   React.useEffect(() => {
-    if (!hasClosableTab) return;
+    if (!hasClosableTab || filesActive) return;
     return registerCloseTabTarget(() => {
       const id = useSessionUIStore.getState().currentSessionId;
       if (id) closeSessionTabAndActivateNeighbour(id);
       else activateSessionTabByIndex(-1);
     }, { current: document.body });
-  }, [hasClosableTab]);
+  }, [filesActive, hasClosableTab]);
 
   const handleCloseOthers = React.useCallback((id: string) => {
     closeOtherTabs(id);
@@ -413,7 +419,7 @@ export const SessionTabsStrip: React.FC<{
     if (delta === 0) return;
     node.scrollLeft += delta;
     updateEdges();
-  }, [currentSessionId, updateEdges]);
+  }, [currentSessionId, filesActive, updateEdges]);
 
   const maskImage = edges.left && edges.right
     ? `linear-gradient(to right, transparent, black ${SESSION_TAB_EDGE_FADE_PX}px, black calc(100% - ${SESSION_TAB_EDGE_FADE_PX}px), transparent)`
@@ -450,7 +456,7 @@ export const SessionTabsStrip: React.FC<{
                   tabNumber={index + 1}
                   key={tab.id}
                   tab={tab}
-                  isActive={tab.id === currentSessionId}
+                  isActive={tab.id === currentSessionId && (!filesActive || suppressActiveTabControls)}
                   isPreview={tab.id === previewTabId}
                   suppressControls={tab.id === currentSessionId && suppressActiveTabControls}
                   onSelect={handleSelect}
@@ -466,30 +472,37 @@ export const SessionTabsStrip: React.FC<{
               ))}
             </SortableContext>
           </DndContext>
-          {showDraftTab ? (
+          {showDraftTab || showPendingTab ? (
             <div
               role="tab"
-              aria-selected
-              className="app-region-no-drag session-tab-slot flex h-7 w-44 shrink-0 items-center rounded-md bg-interactive-selection px-2 text-interactive-selection-foreground"
-              data-active="true"
-              data-active-session-tab
+              aria-selected={!filesActive}
+              tabIndex={filesActive ? 0 : undefined}
+              onClick={filesActive ? closeFileWorkspace : undefined}
+              onKeyDown={filesActive ? (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  closeFileWorkspace();
+                }
+              } : undefined}
+              className={cn(
+                'app-region-no-drag session-tab-slot flex h-7 w-44 shrink-0 items-center rounded-md px-2',
+                filesActive ? 'cursor-pointer text-muted-foreground hover:bg-interactive-hover hover:text-foreground' : 'bg-interactive-selection text-interactive-selection-foreground',
+              )}
+              data-active={!filesActive}
+              data-active-session-tab={!filesActive || undefined}
             >
-              <Icon name="edit" className="me-1.5 size-3.5 shrink-0" />
-              <div className="session-tab-title min-w-0 flex-1 overflow-hidden whitespace-nowrap italic">
-                <span dir="auto" className="block max-w-full oc-ui-start-align text-[0.8125rem] font-medium leading-4">
-                  {draftFirstLine || t('sessions.switcher.draftTitle')}
-                </span>
-              </div>
-            </div>
-          ) : null}
-          {showPendingTab ? (
-            <div
-              role="tab"
-              aria-selected
-              className="app-region-no-drag session-tab-slot flex h-7 w-44 shrink-0 items-center rounded-md bg-interactive-selection px-2"
-              data-active="true"
-            >
-              <div className="min-w-0 flex-1 overflow-hidden whitespace-nowrap">{children}</div>
+              {showDraftTab ? (
+                <>
+                  <Icon name="edit" className="me-1.5 size-3.5 shrink-0" />
+                  <div className="session-tab-title min-w-0 flex-1 overflow-hidden whitespace-nowrap italic">
+                    <span dir="auto" className="block max-w-full oc-ui-start-align text-[0.8125rem] font-medium leading-4">
+                      {draftFirstLine || t('sessions.switcher.draftTitle')}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <div className="min-w-0 flex-1 overflow-hidden whitespace-nowrap">{children}</div>
+              )}
             </div>
           ) : null}
         </div>

@@ -18,8 +18,10 @@ In the example, `client.ts` and `retry.test.ts` stay open while you preview `ret
 | --- | --- |
 | Single-click a file | Its name appears in italics. The next preview replaces this tab. |
 | Double-click a file | The tab stays open as you preview other files. |
-| Click a tab | The editor shows that file and the tree highlights its row. |
-| Choose **Back to chat** | Your conversation returns. Reopen **Files** to pick up the same tabs and unsaved edits. |
+| Click a file tab | Open that file directly from chat or another file. The tree highlights its row. |
+| Click the chat title or back arrow | Return to the conversation. The file tabs stay beside the title, with unsaved edits intact. |
+
+<img src="docs/references/personal/chat-strip-en.png" width="538" alt="Back in chat, the three file tabs stay beside the selected conversation">
 
 ### Put the file tree where you want it
 

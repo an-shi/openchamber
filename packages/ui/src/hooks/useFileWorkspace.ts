@@ -4,7 +4,7 @@ import { useSessionDisplayStore } from '@/stores/useSessionDisplayStore';
 import { normalizeContextPanelDirectoryKey, useUIStore } from '@/stores/useUIStore';
 import { useEffectiveDirectory } from './useEffectiveDirectory';
 
-export type FileWorkspace = { zone: ContextZone; header: HTMLElement | null; inSidebar: boolean };
+export type FileWorkspace = { zone: ContextZone; inSidebar: boolean };
 
 export const useFileWorkspace = ({ isSurfacePageOpen, contextPanelDetached }: {
   isSurfacePageOpen: boolean;
@@ -18,6 +18,8 @@ export const useFileWorkspace = ({ isSurfacePageOpen, contextPanelDetached }: {
     const zone = zoneOfMode(state.contextSurfaceZones, 'file');
     return panel && getZoneView(panel, zone).isOpen && resolveZoneActiveTab(panel, state.contextSurfaceZones, zone)?.mode === 'file' ? zone : null;
   });
+  const hasFiles = useUIStore((state) => state.contextPanelByDirectory[directory]?.tabs.some((tab) => tab.mode === 'file' && tab.targetPath));
+  const showHeader = !isSurfacePageOpen && !contextPanelDetached && (zone || hasFiles);
   const [header, setHeader] = React.useState<HTMLDivElement | null>(null);
   const inSidebar = useSessionDisplayStore((state) => !state.hiddenSections.includes('files'));
   React.useLayoutEffect(() => {
@@ -30,7 +32,8 @@ export const useFileWorkspace = ({ isSurfacePageOpen, contextPanelDetached }: {
   }, [contextPanelDetached, fileDirectory, zone]);
 
   return {
-    fileWorkspace: zone ? { zone, header, inSidebar } : undefined,
-    fileHeaderRef: zone ? setHeader : undefined,
+    fileWorkspace: zone ? { zone, inSidebar } : undefined,
+    fileHeaderRef: showHeader ? setHeader : undefined,
+    fileHeader: showHeader ? header : null,
   };
 };

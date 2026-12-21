@@ -12,7 +12,7 @@ let root: Root;
 let host: HTMLDivElement;
 let restoreGlobals: () => void;
 let restoreIndicators: () => void;
-let renderStrip: (renaming?: boolean) => Promise<void>;
+let renderStrip: (renaming?: boolean, filesActive?: boolean) => Promise<void>;
 let setPending: (entries: Array<[string, Partial<PendingBlockingRequests>]>) => Promise<void>;
 let motion: ReturnType<Window['matchMedia']>;
 
@@ -92,12 +92,12 @@ beforeEach(async () => {
   setPending = (entries) => act(async () => useGlobalBlockingRequestsStore.setState({
     bySession: new Map(entries.map(([id, entry]) => [id, { directory: '/repo', permissions: [], forms: [], pages: [], ...entry }])),
   }));
-  renderStrip = async (renaming = false) => {
+  renderStrip = async (renaming = false, filesActive = false) => {
     await act(async () => root.render(
       <I18nProvider>
         <ThemeSystemContext.Provider value={themeSystem}>
           <SyncRuntimeContext.Provider value={sync}>
-            <SessionTabsStrip renderMenu={() => null} suppressActiveTabControls={renaming}>
+            <SessionTabsStrip renderMenu={() => null} suppressActiveTabControls={renaming} filesActive={filesActive}>
               <span>Active title</span>
             </SessionTabsStrip>
           </SyncRuntimeContext.Provider>
@@ -160,4 +160,26 @@ test('the active title stays still during and after renaming a waiting tab', asy
   await renderStrip(false);
   expect(dimmed('other')).toEqual([]);
   expect(tab('other').querySelector('[data-progress-glyph="permission"]')).not.toBeNull();
+});
+
+test('selecting the current session from Files brings chat back without closing its file', async () => {
+  const { useUIStore } = await import('@/stores/useUIStore');
+  const { useSessionUIStore } = await import('@/sync/session-ui-store');
+  const store = useUIStore.getState();
+  try {
+    store.openContextSurface('/repo', 'file');
+    store.openContextFile('/repo', '/repo/notes.ts');
+    expect(useUIStore.getState().fileWorkspaceDirectory).toBe('/repo');
+    await renderStrip(false, true);
+    const current = tab('other').querySelector<HTMLElement>('[role="tab"]');
+    expect(current?.getAttribute('aria-selected')).toBe('false');
+    await act(async () => current?.click());
+    expect(useUIStore.getState().fileWorkspaceDirectory).toBeNull();
+    expect(useSessionUIStore.getState().currentSessionId).toBe('other');
+    expect(useUIStore.getState().contextPanelByDirectory['/repo'].tabs.map((item) => item.targetPath)).toEqual(['/repo/notes.ts']);
+    await renderStrip();
+    expect(tab('other').querySelector('[role="tab"]')?.getAttribute('aria-selected')).toBe('true');
+  } finally {
+    useUIStore.setState({ fileWorkspaceDirectory: store.fileWorkspaceDirectory, contextPanelByDirectory: store.contextPanelByDirectory });
+  }
 });

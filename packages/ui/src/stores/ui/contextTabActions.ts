@@ -88,7 +88,7 @@ export const createContextTabActions: UIStoreSlice<
   | 'closeContextFile'
   | 'closeContextPanelTabs'
 > = (set, get) => ({
-  openContextSurface: (directory, rawMode) => {
+  openContextSurface: (directory, rawMode, fileTabId) => {
     const mode = rawMode === 'diff' ? 'git' : rawMode;
     const normalizedDirectory = normalizeDirectoryPath((directory || '').trim());
     if (!normalizedDirectory) {
@@ -96,10 +96,12 @@ export const createContextTabActions: UIStoreSlice<
     }
 
     const fullFiles = mode === 'file' && !isContextWindow() && !isMobileSurfaceRuntime() && !isVSCodeRuntime();
+    if (fileTabId && (!fullFiles || !get().contextPanelByDirectory[normalizedDirectory]?.tabs
+      .some((tab) => tab.mode === 'file' && tab.id === fileTabId))) return;
     if (fullFiles && get().openGuestPageId) {
       guardGuestPageLeave(() => {
         get().closeMainSurfaces();
-        get().openContextSurface(normalizedDirectory, mode);
+        get().openContextSurface(normalizedDirectory, mode, fileTabId);
       });
       return;
     }
@@ -146,15 +148,19 @@ export const createContextTabActions: UIStoreSlice<
     };
 
     const alreadyShown = fullFiles ? workspace === normalizedDirectory : !workspace;
-    if (alreadyShown && zoneView?.isOpen && activeTab?.mode === mode) {
+    if (!fileTabId && alreadyShown && zoneView?.isOpen && activeTab?.mode === mode) {
       clearTerminalTarget();
       state.closeContextZone(normalizedDirectory, zone);
       return;
     }
 
-    if (fullFiles) {
+    if (fullFiles && !alreadyShown) {
       state.closeMainSurfaces();
       set({ fileWorkspaceDirectory: normalizedDirectory });
+    }
+    if (fileTabId) {
+      state.setActiveContextPanelTab(normalizedDirectory, fileTabId);
+      return;
     }
     if (mode === 'file' && !state.contextEditorTreeVisible
       && !tabs.some((tab) => tab.mode === 'file' && tab.targetPath)) {

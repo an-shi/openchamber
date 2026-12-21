@@ -317,7 +317,10 @@ export function useFileOpening({ canvasState, closeState, diagram, draft, fileDi
       pendingPathMoveRef.current = null;
     }
 
-    if (!visible) return;
+    if (!visible) {
+      if (loadedFilePath && loadedFilePath !== selectedFile?.path) setLoadedFilePath(null);
+      return;
+    }
     if (!selectedFile) {
       activeFileLoadIdRef.current += 1;
       loadingFilePathRef.current = null;
@@ -336,7 +339,7 @@ export function useFileOpening({ canvasState, closeState, diagram, draft, fileDi
         loadingFilePathRef.current = null;
       }
     });
-  }, [editorDocumentPath, fileContentRevision, loadSelectedFile, loadedFilePath, selectedFile, visible]);
+  }, [editorDocumentPath, fileContentRevision, loadSelectedFile, loadedFilePath, selectedFile, setLoadedFilePath, visible]);
   return {
   getNextOpenFile, handleSelectFile,
   };

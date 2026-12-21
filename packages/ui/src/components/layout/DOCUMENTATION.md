@@ -13,7 +13,7 @@ Project knowledge in a machine session uses the same Git identity match as the s
 
 ## Context panel file tab menu
 
-The menu of a file tab in `ContextPanel.tsx` acts on the right-clicked tab,
+`ContextPanelTabMenu` acts on the right-clicked tab,
 including when it is inactive. Copy relative path uses the current project
 directory (`contextPanelPaths.ts`, which also labels same-named tabs); reveal
 shows only where the file tree offers it (`files.revealPath` outside a browser
@@ -22,15 +22,28 @@ client). VS Code does not mount `ContextPanel`, so it has no such menu.
 ## Context panel file tabs
 
 Opening Files from the rail or a sidebar file gives the editor the whole main
-area. Back to chat and session selection leave file tabs and drafts in place.
+area. The current chat and open files share the window header in both views.
+Select the chat title to return to the conversation. Select any file tab to
+show that file directly, even if another file was open when you left.
+Switching projects shows the new directory's tabs and keeps the previous
+directory's tabs and unsaved edits.
 The sidebar owns the tree while its Files section is enabled. Hiding that
 section puts the resizable tree back beside the editor.
 
-### Why the file strip moves to the window header
+### How the file strip stays in the window header
 
-The existing zone owns tab order, previews, unsaved changes and the editor.
-A portal lets it keep that ownership while the strip sits above the main area.
-Chat stays mounted and inert until the user returns.
+The Files zone owns tab order, previews, unsaved changes and the editor.
+`useFileWorkspace` keeps the header target available while this directory
+has open files. Only that zone renders tabs into the target. Returning to
+chat hides the editor and leaves the portal in place. The rail still toggles
+Files. Choosing a specific tab opens it without toggling the workspace.
+Chat stays mounted and inert while the editor covers it.
+
+A user can close a tab from chat before the editor has mounted in this
+directory. `ContextSurfacePanes` mounts the file view for a pending close
+of one of its files so the save prompt appears in the right project.
+Changing the selection while the editor is hidden clears the loaded path.
+Reopening the closed file then reads its content again.
 
 `ContextPanel` owns the open-file strip in each workspace zone. Its editor mounts `FilesView`, which has no tab row of its own. The file strip enables `SortableTabsStrip`'s `scrollWithWheel` option, so a regular vertical mouse wheel reaches tabs past either edge without changing the open file or showing a scrollbar. Other context panel tab modes keep their existing wheel behavior.
 

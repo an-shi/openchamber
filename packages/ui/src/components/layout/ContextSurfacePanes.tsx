@@ -8,6 +8,7 @@ import { ChatView } from '@/components/views/ChatView';
 import { SideChatSessionLine } from './SideChatSessionLine';
 import { Icon } from '@/components/icon/Icon';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
+import { useFileDraftsStore } from '@/lib/fileDrafts';
 import { useGuestTabsInScope } from '@/hooks/useGuestSurfaces';
 import { isSameUpstream } from '@/lib/locations/location';
 import { useDraftRemoteTarget } from '@/lib/locations/useDraftRemoteTarget';
@@ -225,6 +226,9 @@ export const ContextSurfacePanes: React.FC<{ fileWorkspace?: FileWorkspace }> = 
     () => tabs.some((tab) => tab.mode === 'file' && tab.targetPath),
     [tabs],
   );
+  const needsDraftDialog = useFileDraftsStore((state) => state.pendingClose?.paths.some(
+    (path) => tabs.some((tab) => tab.mode === 'file' && tab.targetPath === path),
+  ));
   const hasFileTabs = React.useMemo(() => tabs.some((tab) => tab.mode === 'file'), [tabs]);
   const showsEditor = hasOpenEditorFile && (fileWorkspace?.inSidebar || contextEditorVisible || !contextEditorTreeVisible);
   const isFileTabActive = fileZone.activeTab?.mode === 'file';
@@ -439,7 +443,7 @@ export const ContextSurfacePanes: React.FC<{ fileWorkspace?: FileWorkspace }> = 
           ) : hasOpenEditorFile || !contextEditorTreeVisible || fileZoneInWorkspace ? (
             <div className={cn('h-full min-w-0 flex-1', hasOpenEditorFile && !showsEditor && 'hidden')}>
               {hasOpenEditorFile ? (
-                paneReady('file') ? <React.Suspense fallback={null}><FilesView visible={!contentHidden(fileZone.zone) && isFileTabActive && showsEditor} onCloseFile={handleCloseEditorFile} /></React.Suspense> : null
+                paneReady('file') || needsDraftDialog ? <React.Suspense fallback={null}><FilesView visible={!contentHidden(fileZone.zone) && isFileTabActive && showsEditor} onCloseFile={handleCloseEditorFile} /></React.Suspense> : null
               ) : (
                 <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
                   <Icon name="file-code" className="h-12 w-12 text-muted-foreground/50" />
