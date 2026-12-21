@@ -17,14 +17,18 @@ export const useContextFileTabDrafts = (directoryKey: string, tabs: readonly Con
     closeFilesKeepingDrafts(filePaths, () => closeContextPanelTabs(directoryKey, tabIds));
   }, [closeContextPanelTabs, directoryKey, tabs]);
 
-  const unsavedMark = React.useMemo(() => {
+  const fileTabProps = React.useMemo(() => {
     const unsavedKeys = new Set(draftKeys);
-    return (tab: ContextPanelTab): React.ReactNode => (
-      tab.mode === 'file' && tab.targetPath && unsavedKeys.has(fileDraftKey(tab.targetPath))
-        ? <span role="img" aria-label={t('filesView.unsaved.title')} className="me-1 size-1.5 shrink-0 rounded-full bg-current" />
-        : undefined
-    );
+    return (tab: ContextPanelTab) => {
+      if (tab.mode !== 'file' || !tab.targetPath) return undefined;
+      return {
+        closeAtEnd: true,
+        accessory: unsavedKeys.has(fileDraftKey(tab.targetPath))
+          ? <span role="img" aria-label={t('filesView.unsaved.title')} className="me-1 size-1.5 shrink-0 rounded-full bg-current" />
+          : undefined,
+      };
+    };
   }, [draftKeys, t]);
 
-  return { closeTabsKeepingDrafts, unsavedMark };
+  return { closeTabsKeepingDrafts, fileTabProps };
 };

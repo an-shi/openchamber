@@ -623,6 +623,7 @@ const ACTIONS = {
   },
   async style(step, ctx) {
     if (!step.property || step.equals === undefined) fail("style needs a CSS property and an equals value")
+    if (step.pseudo !== undefined && !["::before", "::after"].includes(step.pseudo)) fail("style pseudo must be ::before or ::after")
     const target = resolveTarget(step, ctx)
     const expected = fill(step.equals, step, ctx.vars)
     const deadline = Date.now() + timeoutOf(step)
@@ -630,13 +631,13 @@ const ACTIONS = {
     do {
       actual = await ctx.page.evaluate(`(() => {
         const element = ${ctx.page.query(target)}[${target.index}]
-        return element ? getComputedStyle(element).getPropertyValue(${JSON.stringify(step.property)}).trim() : null
+        return element ? getComputedStyle(element, ${JSON.stringify(step.pseudo ?? null)}).getPropertyValue(${JSON.stringify(step.property)}).trim() : null
       })()`)
       if (actual === expected) return
       if (Date.now() >= deadline) break
       await wait(150)
     } while (Date.now() < deadline)
-    fail(`${describe(step)} ${step.property} is ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`)
+    fail(`${describe(step)}${step.pseudo ?? ""} ${step.property} is ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`)
   },
   async pause(step) {
     await wait(step.ms)

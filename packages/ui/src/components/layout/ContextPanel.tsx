@@ -691,7 +691,7 @@ export const ContextPanel: React.FC<{
 
   const activeTabId = activeTab?.id;
   const tabIconsVisible = activeTab?.mode === 'pr' ? isOpen : true;
-  const { closeTabsKeepingDrafts, unsavedMark } = useContextFileTabDrafts(directoryKey, tabs);
+  const { closeTabsKeepingDrafts, fileTabProps } = useContextFileTabDrafts(directoryKey, tabs);
   const { panelItems, fileItems } = React.useMemo(() => {
     const headerTabs = fileHost ? tabs.filter((tab) => tab.mode === 'file' && (fullFiles || tab.targetPath)) : [];
     const fileTabs = fileHost ? headerTabs : activeModeTabs.filter((tab) => tab.mode === 'file');
@@ -712,11 +712,11 @@ export const ContextPanel: React.FC<{
         closeShortcut: selected && isDesktopShell() ? formatShortcutForDisplay('mod+w', '') : undefined,
         closable: !branchTab,
         preview: tab.preview,
-        accessory: unsavedMark(tab),
+        ...fileTabProps(tab),
       };
     };
     return { panelItems: activeModeTabs.map(toItem), fileItems: headerTabs.map(toItem) };
-  }, [activeModeTabs, activeTabId, effectiveDirectory, faviconByOrigin, fileHost, fullFiles, sessionTitleById, t, tabIconsVisible, tabT, tabs, trackerBranch, unsavedMark]);
+  }, [activeModeTabs, activeTabId, effectiveDirectory, faviconByOrigin, fileHost, fileTabProps, fullFiles, sessionTitleById, t, tabIconsVisible, tabT, tabs, trackerBranch]);
 
   const isFileTabActive = activeTab?.mode === 'file';
 

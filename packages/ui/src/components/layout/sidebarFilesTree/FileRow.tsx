@@ -328,7 +328,6 @@ const FileRow: React.FC<FileRowProps> = ({
           onDrop={handleRowDrop}
         />
       )}>
-      <FileTreeIndentGuides depth={depth} />
       <button
         type="button"
         onClick={handleInteraction}
@@ -344,15 +343,18 @@ const FileRow: React.FC<FileRowProps> = ({
             : fileTreeRowStateClassName(isActive),
           isDragSource && 'opacity-50'
         )}
-        style={{ paddingInlineStart: fileTreeRowPaddingLeft(depth) }}
       >
-        {isDir ? (
-          <FileTreeChevron expanded={isExpanded} />
-        ) : (
-          <FileTypeIcon filePath={node.path} extension={node.extension} className="ms-0.5 size-3.5" />
-        )}
-        <span className="oc-file-tree-row-name typography-meta" title={node.path}>
-          {node.name}
+        <span
+          className="oc-file-tree-row-name relative -my-1 flex items-center gap-1.5 py-1 typography-meta"
+          style={{ paddingInlineStart: fileTreeRowPaddingLeft(depth) }}
+        >
+          <FileTreeIndentGuides depth={depth} />
+          {isDir ? (
+            <FileTreeChevron expanded={isExpanded} />
+          ) : (
+            <FileTypeIcon filePath={node.path} extension={node.extension} className="ms-0.5 size-3.5" />
+          )}
+          <span title={node.path}>{node.name}</span>
         </span>
         <FileTreeRowEnd className="pe-2">
           {!isDir && <FileTreeFileMarkers isOpen={isOpen} status={status} />}

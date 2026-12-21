@@ -215,6 +215,57 @@
   }
 }
 
+/* The sidebar can show the desktop through it. Mask the name instead of
+   painting another copy of that surface under the sticky marks. */
+@property --oc-file-tree-hidden {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@keyframes oc-file-tree-reveal {
+  from {
+    --oc-file-tree-hidden: max(0px, var(--oc-file-tree-width, 0px) - 100cqw);
+  }
+  to {
+    --oc-file-tree-hidden: 0px;
+  }
+}
+
+@utility oc-sidebar-file-rows {
+  /* Fallback for browsers without scroll timelines, and the touch menu. */
+  & .oc-file-tree-row-end::before,
+  & .oc-file-tree-row-end::after {
+    --background: var(--sidebar);
+  }
+
+  @supports (animation-timeline: scroll()) {
+    animation: oc-file-tree-reveal linear both;
+    animation-timeline: scroll(nearest inline);
+
+    & .oc-file-tree-row {
+      clip-path: inset(0 var(--oc-file-tree-hidden) 0 0 round var(--radius-md));
+    }
+
+    &:where(:root[dir="rtl"] *) .oc-file-tree-row {
+      clip-path: inset(0 0 0 var(--oc-file-tree-hidden) round var(--radius-md));
+    }
+
+    & .oc-file-tree-row-name {
+      --edge: calc(100% - var(--oc-file-tree-hidden));
+      mask-image: linear-gradient(var(--oc-to-inline-end), #000 calc(var(--edge) - min(0.625rem, var(--oc-file-tree-hidden))), transparent calc(var(--edge) + 0.375rem));
+    }
+
+    & .oc-file-tree-row > .oc-file-tree-row-end::before {
+      content: none;
+    }
+
+    & .oc-file-tree-row > .oc-file-tree-row-end::after {
+      background: none;
+    }
+  }
+}
+
 /* `truncate` for a label set on a line shorter than its font. A truncated box
    clips at its padding edge, and a font taller than a tight line height (Noto
    Sans SC, Segoe UI, MiSans) loses the tails of g, p and y at 1.2. The padding

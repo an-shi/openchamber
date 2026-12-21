@@ -37,6 +37,7 @@ export type SortableTabsStripItem = {
   title?: string;
   closable?: boolean;
   closeLabel?: string;
+  closeAtEnd?: boolean;
   closeShortcut?: string;
   preview?: boolean;
   labelFolder?: string;
@@ -532,7 +533,8 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
           const shouldShowIcon = Boolean(item.icon);
           const useIntrinsicActiveTab = inactiveTabsIconOnly && usesActivePillIndicator && isActive && !isScrollable && !useIntrinsicPillSizing;
           const closable = item.closable !== false && Boolean(onClose);
-          const closeReplacesIcon = closable && Boolean(item.icon);
+          const closeReplacesIcon = closable && shouldShowIcon && !item.closeAtEnd;
+          const closeVisibility = alwaysShowCloseControls ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100';
           const closeLabel = item.closeLabel ?? t('contextPanel.tab.closeTabAria', { label: item.label });
           const withCloseTooltip = (control: React.ReactElement) => (
             <Tooltip>
@@ -544,7 +546,7 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
             <span
               role="button"
               tabIndex={-1}
-              className={cn('absolute inset-0 z-20 flex !min-h-0 !min-w-0 items-center justify-center rounded-sm text-muted-foreground transition-opacity hover:text-foreground', alwaysShowCloseControls ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}
+              className={cn('absolute inset-0 z-20 flex !min-h-0 !min-w-0 items-center justify-center rounded-sm text-muted-foreground transition-opacity hover:text-foreground', closeVisibility)}
               onPointerDown={(event) => {
                 event.stopPropagation();
               }}
@@ -707,7 +709,8 @@ export const SortableTabsStrip: React.FC<SortableTabsStripProps> = ({
                           : 'text-muted-foreground opacity-0 hover:bg-transparent hover:text-foreground group-hover:opacity-100')
                         : (isActive
                           ? 'text-muted-foreground hover:bg-interactive-hover/60 hover:text-foreground'
-                          : 'text-muted-foreground opacity-0 hover:bg-interactive-hover/80 hover:text-foreground group-hover:opacity-100')
+                          : 'text-muted-foreground opacity-0 hover:bg-interactive-hover/80 hover:text-foreground group-hover:opacity-100'),
+                      item.closeAtEnd && closeVisibility
                     )}
                     aria-label={closeLabel}
                   >

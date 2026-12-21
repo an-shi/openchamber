@@ -25,6 +25,8 @@ Opening Files from the rail or a sidebar file gives the editor the whole main
 area. The current chat and open files share the window header in both views.
 Select the chat title to return to the conversation. Select any file tab to
 show that file directly, even if another file was open when you left.
+The file icon stays clickable on hover. The close button follows the file
+name so clicking the icon always selects the file.
 Switching projects shows the new directory's tabs and keeps the previous
 directory's tabs and unsaved edits.
 The sidebar owns the tree while its Files section is enabled. Hiding that
@@ -573,6 +575,15 @@ Only nearby rows enter the DOM, keeping large repositories' restyle and
 accessibility work outside zone-opening animations. Dragged, focused and
 animating rows remain mounted to retain dragend delivery, focus and continuity;
 the virtualizer owns anchoring, so browser scroll anchoring stays disabled.
+
+### Why the sidebar masks file names
+
+The sidebar can show the desktop through it. Painting the editor background
+under the sticky Git marks left a stripe along the tree. `oc-sidebar-file-rows`
+uses the virtual list's measured width and the horizontal scroll position to
+fade the name before the marks. At the end of the scroll the fade disappears
+so the file extension is visible. The tree beside the editor keeps its own
+background.
 
 ### Why the tree hook returns rows and not the virtualizer
 

@@ -271,6 +271,8 @@
             {"do": "open", "session": "s"},
             {"do": "click", "on": "panel.surface", "surface": "editor"},
             {"do": "see", "on": "files.row", "path": "src", "text": "M1"},
+            {"do": "style", "on": "files.sidebarMarks", "path": "src", "pseudo": "::before", "property": "content", "equals": "none"},
+            {"do": "style", "on": "files.sidebarMarks", "path": "src", "pseudo": "::after", "property": "background-color", "equals": "rgba(0, 0, 0, 0)"},
             {"do": "wheel", "on": "files.tree", "dx": 400, "times": 4},
             {"do": "see", "on": "files.row", "path": "src", "text": "M1", "inView": true}
           ]

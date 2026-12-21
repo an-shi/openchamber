@@ -89,7 +89,7 @@
             {"do": "click", "on": "header.backToChat"},
             {"do": "see", "on": "composer.editor"},
             {"do": "see", "on": "files.headerTab", "count": 2},
-            {"do": "click", "on": "files.headerTab", "text": "client.ts"},
+            {"do": "click", "on": "files.headerTabIcon", "label": "client.ts"},
             {"do": "see", "on": "files.line", "text": "export const markRead"},
             {"do": "click", "on": "header.chatTab"},
             {"do": "see", "on": "composer.editor"},

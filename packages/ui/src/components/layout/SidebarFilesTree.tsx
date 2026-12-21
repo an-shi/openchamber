@@ -299,7 +299,7 @@ const SidebarFilesTreeContent: React.FC<{ visible: boolean; inSidebar: boolean; 
         {showsTree ? (
           <ul
             ref={attachTreeList}
-            className="relative min-w-[max(100%,var(--oc-file-tree-width,0px))]"
+            className={cn('relative min-w-[max(100%,var(--oc-file-tree-width,0px))]', inSidebar && 'oc-sidebar-file-rows')}
             style={{ height: totalSize }}
             onFocus={handleTreeFocus}
             onBlur={handleTreeBlur}
