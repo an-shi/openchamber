@@ -3,11 +3,14 @@ import { createStore } from "zustand/vanilla"
 import { OpencodeApiError, opencodeClient } from "@/lib/opencode/client"
 import type { FormRequest, Session } from "@/lib/opencode/model"
 import { bootstrapDirectory } from "./bootstrap"
+import { subscribeToSyncConfigChanges } from "./sync-refs"
 import { flushPendingSessionWrites, persistSessions, readDirCache } from "./persist-cache"
 import { setSessionLineageLoaders } from "./session-lineage-loader"
 import { INITIAL_STATE, type State } from "./types"
 import { getBackgroundNetworkState, runBackgroundNetworkTask } from "../lib/background-network"
 import { resetRecoverableQuestions, useRecoverableQuestionsStore } from "./recoverable-questions"
+import { useGlobalSessionsStore } from "../stores/useGlobalSessionsStore"
+import { useProjectsStore } from "../stores/useProjectsStore"
 
 const deferred = <T>() => {
   let resolve!: (value: T) => void
@@ -93,17 +96,50 @@ describe("bootstrapDirectory", () => {
     const blocked = deferred<void>()
     config.mockImplementation(async () => { await blocked.promise; return {} })
     const input = inputFor()
+    const seed = { default_agent: "global" }
+    input.global.config = seed
+    const changes: State["config"][] = []
+    const unsubscribe = subscribeToSyncConfigChanges((_, value) => changes.push(value))
     let initialized = false
     const bootstrap = bootstrapDirectory(input)
     void bootstrap.environment.then(() => { initialized = true })
     try {
+      expect(input.store.getState().config).toBe(seed)
+      expect(changes).toEqual([])
       expect(await bootstrap.sessions).toBe("complete")
+      expect(changes).toEqual([seed])
       expect(initialized).toBe(false)
       expect(input.store.getState().status).toBe("partial")
     } finally {
       blocked.resolve()
-      expect(await bootstrap.environment).toBe("complete")
+      const result = await bootstrap.environment
+      unsubscribe()
+      expect(result).toBe("complete")
       expect(input.store.getState().status).toBe("complete")
+    }
+    expect(changes).toEqual([seed, {}])
+  })
+
+  test("does not announce global defaults after a directory or its config has been replaced", async () => {
+    const changes: State["config"][] = []
+    const unsubscribe = subscribeToSyncConfigChanges((_, value) => changes.push(value))
+    try {
+      let stale = false
+      const input = inputFor()
+      input.global.config = { default_agent: "global" }
+      const first = bootstrapDirectory({ ...input, isStale: () => stale })
+      stale = true
+      expect(await first.environment).toBe("stale")
+      expect(changes).toEqual([])
+
+      const next = inputFor()
+      next.global.config = input.global.config
+      const second = bootstrapDirectory(next)
+      next.set({ config: { default_agent: "updated" } })
+      expect(await second.environment).toBe("complete")
+      expect(changes).toEqual([{}])
+    } finally {
+      unsubscribe()
     }
   })
 
@@ -115,6 +151,23 @@ describe("bootstrapDirectory", () => {
     expect(await bootstrap.environment).toBe("complete")
     expect(input.store.getState().session).toBe(cached)
     expect(input.store.getState().requestCoverage).toEqual(new Set(["cached"]))
+  })
+
+  test("bootstrap coverage excludes detached children it did not list", async () => {
+    const previousEntities = useGlobalSessionsStore.getState().entityById
+    const previousProjects = useProjectsStore.getState().projects
+    const own = sessionRecord("own")
+    const detached = { ...sessionRecord("detached"), directory: "/lane", parentID: "own" }
+    useProjectsStore.setState({ projects: [{ id: "project-a", path: "/repo", addedAt: 1 }] })
+    useGlobalSessionsStore.setState({ entityById: new Map([["own", own], ["detached", detached]]) })
+    try {
+      const input = inputFor({ session: [own, detached] })
+      expect(await bootstrapDirectory(input).environment).toBe("complete")
+      expect(input.store.getState().requestCoverage).toEqual(new Set(["own"]))
+    } finally {
+      useGlobalSessionsStore.setState({ entityById: previousEntities })
+      useProjectsStore.setState({ projects: previousProjects })
+    }
   })
 
   test("a config failure cannot suppress status or pending-form recovery", async () => {

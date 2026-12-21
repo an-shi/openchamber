@@ -1,36 +1,48 @@
 import type { GitLogEntry } from '@/lib/api/types';
 
-export interface GraphRow {
-  lane: number;
-  incoming: boolean;
-  through: number[];
-  parents: number[];
-}
+const hues = [245, 300, 170, 65, 350, 125, 205, 25, 270, 95];
+export const trackColor = (track: number) => `oklch(from var(--chart-1) l c ${hues[track % hues.length]})`;
 
-export function commitGraph(commits: readonly Pick<GitLogEntry, 'hash' | 'parents'>[]) {
-  const remaining = new Set(commits.map((entry) => entry.hash));
-  const lanes: (string | null)[] = [];
-  let width = 1;
+type Lane = { column: number; track: number };
+type Segment = { track: number; from: number; to: number; half: 'top' | 'bottom' | 'full' };
+export type GraphRow = Lane & { segments: Segment[]; merge: boolean };
 
-  const freeLane = () => {
-    const empty = lanes.indexOf(null);
-    return empty < 0 ? lanes.length : empty;
-  };
+export function layoutCommitGraph(commits: readonly Pick<GitLogEntry, 'hash' | 'parents'>[], visibleOnly = false) {
+  const remaining = visibleOnly ? new Set(commits.map(({ hash }) => hash)) : null;
+  const active = new Map<number, Lane & { target: string }>();
+  let nextTrack = 0;
+  let columns = 0;
+  function open(): Lane {
+    let column = 0;
+    while (active.has(column)) column++;
+    columns = Math.max(columns, column + 1);
+    return { column, track: nextTrack++ };
+  }
+
   const rows = commits.map(({ hash, parents }): GraphRow => {
-    remaining.delete(hash);
-    const existing = lanes.indexOf(hash);
-    const lane = existing < 0 ? freeLane() : existing;
-    lanes[lane] = null;
-    const through = lanes.flatMap((target, index) => target ? [index] : []);
-    const outgoing = parents.filter((parent) => remaining.has(parent)).map((parent, index) => {
-      const joining = lanes.indexOf(parent);
-      if (joining >= 0) return joining;
-      const next = index === 0 ? lane : freeLane();
-      lanes[next] = parent;
-      return next;
+    const incoming = Array.from(active.values()).filter(lane => lane.target === hash);
+    const node = incoming.reduce<Lane | undefined>((first, lane) =>
+      !first || lane.column < first.column ? lane : first, undefined) ?? open();
+    const segments: Segment[] = [];
+    for (const lane of active.values()) {
+      const { column: from, track } = lane;
+      if (lane.target === hash) {
+        segments.push({ track, from, to: node.column, half: 'top' });
+        active.delete(from);
+      } else {
+        segments.push({ track, from, to: from, half: 'full' });
+      }
+    }
+    remaining?.delete(hash);
+    const outgoing = remaining ? parents.filter(target => remaining.has(target)) : parents;
+    outgoing.forEach((target, index) => {
+      const existing = index > 0 && Array.from(active.values()).find(lane => lane.target === target);
+      const lane = existing || (index === 0 ? node : open());
+      segments.push({ track: lane.track, from: node.column, to: lane.column, half: 'bottom' });
+      if (!existing) active.set(lane.column, { ...lane, target });
     });
-    width = Math.max(width, lanes.length);
-    return { lane, incoming: existing >= 0, through, parents: outgoing };
+    return { column: node.column, track: node.track, segments, merge: parents.length > 1 };
   });
-  return { rows, width };
+  const spacing = Math.min(15, 90 / Math.max(1, columns - 1));
+  return { rows, spacing, width: 20 + (columns - 1) * spacing };
 }

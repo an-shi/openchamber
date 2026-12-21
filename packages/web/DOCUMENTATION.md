@@ -75,6 +75,15 @@ They stay in place and never overwrite inferred declarations in `build`.
 `preserveSymlinks` keeps inferred dependency names portable with Bun's isolated
 install layout. JavaScript checking stays disabled during the build-only step.
 
+### Why the server type check maps `chai` and does not follow symlinks
+
+Vitest builds `expect(...).not` from Chai's global types. With
+`preserveSymlinks`, TypeScript looks for them beside the `packages/web` link and
+misses the copy Bun installs next to Vitest, so `.not` disappears from the type.
+`tsconfig.server-check.json` points `chai` at Bun's unversioned link to
+`@types/chai`. Turning `preserveSymlinks` off there also restores `.not`, but it
+changes how other dependencies' types resolve and fails in the GitHub modules.
+
 ### Why patched server dependencies are bundled and not left to the installer
 
 bun applies `patchedDependencies` only to installs of this repository. A user's
@@ -104,6 +113,8 @@ The packaged entry waits for the local server's runtime configuration before its
 ### Why React transforms persist on disk and not only in Vite memory
 
 The React Compiler dominates cold development startup, and its output depends on source and compiler configuration. Repository-relative keys and a root placeholder let worktrees reuse that output across restarts without retaining another checkout's paths.
+
+The local verification stand can schedule a cache miss through the plugin's `api.transformMiss`. The original hook handles all other callers and bypasses. The cache still owns the key, lookup, serialization and write. The stand must preserve the plugin's emitted code, source map and diagnostics.
 
 ### Why shared pages use a separate bundle and not the app's chunks
 

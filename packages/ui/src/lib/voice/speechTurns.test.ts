@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { resemblesPlayback, speechTurns } from './speechTurns';
+import { conversationVocabulary, resemblesPlayback, speechTurns } from './speechTurns';
+
+test('short replies receive bounded words from the spoken sentence, without control syntax or negations', () => {
+    expect(conversationVocabulary('Не повторюй Framework. Останнє слово — полуни́ця, полуниця!')).toBe('полуниця слово останнє framework повторюй');
+    expect(conversationVocabulary('ні так не 12345 abc123 усі')).toBe('');
+    expect(conversationVocabulary('alpha bravo charlie delta elephant foxtrot guitar hotel india juliet kitten lemon mango').split(' ')).toHaveLength(12);
+});
 
 function recording() {
     let starts = 0;
@@ -13,6 +19,35 @@ function recording() {
 }
 
 describe('conversation turns', () => {
+    test('streams more than five minutes as one utterance and drains the last samples once on End', () => {
+        let received = 0;
+        let finals = 0;
+        const accept = speechTurns(() => {}, (pcm, final) => {
+            expect(pcm.length).toBeLessThanOrEqual(938 * 512);
+            if (pcm.length) {
+                expect(pcm[0]).toBe(received / 512);
+                received += pcm.length;
+                expect(pcm[pcm.length - 1]).toBe(received / 512 - 1);
+            }
+            if (final) finals++;
+        });
+        for (let i = 0; i < 10000; i++) accept(new Int16Array(512).fill(i), 1);
+        expect(finals).toBe(0);
+        accept.finish();
+        accept.finish();
+        expect(finals).toBe(1);
+        expect(received).toBe(10000 * 512);
+    });
+
+    test('keeps quiet opening words before the first confident speech detection', () => {
+        const turns: Int16Array[] = [];
+        const accept = speechTurns(() => {}, samples => turns.push(samples));
+        accept(new Int16Array(512).fill(42), 0.31);
+        for (let i = 0; i < 24; i++) accept(new Int16Array(512), 0.2);
+        for (let i = 0; i < 6; i++) accept(new Int16Array(512).fill(800), 0.9);
+        for (let i = 0; i < 94; i++) accept(new Int16Array(512), 0);
+        expect(turns[0][0]).toBe(42);
+    });
     test('ignores isolated clicks, keeps word onset, and waits through a short pause', () => {
         const { feed, turns, starts } = recording();
         feed(2, true);

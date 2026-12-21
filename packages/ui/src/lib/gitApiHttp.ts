@@ -62,6 +62,7 @@ import type {
   ResetToCommitResponse,
 } from './api/types';
 import { GitNetworkOperationRequestError, GitWorktreeRequestError } from './api/types';
+import { gitLogSchema } from './api/git-log';
 import { completeGitStashRequest } from './api/gitStashAppliedError';
 import type { GitStashHashActions } from './api/gitStash';
 import {
@@ -90,13 +91,6 @@ const gitCommitFilesSchema = z.object({ files: z.array(z.object({
   path: z.string(), previousPath: z.string().optional(), changeType: z.string(),
   insertions: z.number(), deletions: z.number(), isBinary: z.boolean(),
 })) });
-const gitLogEntrySchema = z.object({
-  hash: z.string(), date: z.string(), message: z.string(), refs: z.string(), body: z.string(), rawMessage: z.string().optional(),
-  author_name: z.string(), author_email: z.string(), filesChanged: z.number(),
-  insertions: z.number(), deletions: z.number(), parents: z.array(z.string()),
-});
-const gitLogSchema = z.object({ all: z.array(gitLogEntrySchema), latest: gitLogEntrySchema.nullable(), total: z.number() });
-
 const gitPathDiffSchema = z.object({ diff: z.string(), submodule: gitSubmoduleStateSchema.nullable().default(null) });
 const gitPathDiffsSchema = z.object({
   diffs: z.array(z.union([
@@ -1246,7 +1240,7 @@ export async function stageGitFile(directory: string, filePath: string): Promise
 }
 
 export async function stageGitFiles(directory: string, filePaths: string[]): Promise<void> {
-  const paths = filePaths.map((path) => path.trim()).filter(Boolean);
+  const paths = filePaths.filter(Boolean);
 
   if (paths.length === 0) {
     throw new Error('path is required to stage git changes');
@@ -1271,7 +1265,7 @@ export async function unstageGitFile(directory: string, filePath: string): Promi
 }
 
 export async function unstageGitFiles(directory: string, filePaths: string[]): Promise<void> {
-  const paths = filePaths.map((path) => path.trim()).filter(Boolean);
+  const paths = filePaths.filter(Boolean);
 
   if (paths.length === 0) {
     throw new Error('path is required to unstage git changes');

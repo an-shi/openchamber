@@ -3,6 +3,8 @@ import type { NotificationPayload } from '@/lib/notifications/notificationShapes
 import type { DesktopSettings } from '@/lib/settings/registry';
 import type { SettingsUpdatePayload } from './project-types';
 import type { GitIdentityProfile, GitIdentitySummary } from './git-identity';
+import type { GitLogOptions, GitLogResponse } from './git-log';
+export type { GitLogEntry, GitLogOptions, GitLogResponse } from './git-log';
 import type { GitPathUnavailableReason } from './git-path-diff';
 import type { GitWorktreeValidationResult } from './worktree-validation';
 import type { GitWorktreeInfo } from './git-worktree-info';
@@ -841,27 +843,6 @@ export interface MergeConflictDetails {
   operation: 'merge' | 'rebase';
 }
 
-export interface GitLogEntry {
-  hash: string;
-  date: string;
-  message: string;
-  refs: string;
-  body: string;
-  rawMessage?: string;
-  author_name: string;
-  author_email: string;
-  filesChanged: number;
-  insertions: number;
-  deletions: number;
-  parents: string[];
-}
-
-export interface GitLogResponse {
-  all: GitLogEntry[];
-  latest: GitLogEntry | null;
-  total: number;
-}
-
 export interface CommitFileEntry {
   path: string;
   previousPath?: string;
@@ -1044,17 +1025,6 @@ export interface CreateGitCommitOptions {
   addAll?: boolean;
   files?: string[];
   stageFiles?: string[];
-}
-
-export interface GitLogOptions {
-  search?: string;
-  author?: string;
-  since?: string;
-  maxCount?: number;
-  from?: string;
-  to?: string;
-  file?: string;
-  all?: boolean;
 }
 
 export interface GeneratedCommitMessage {
@@ -1526,7 +1496,7 @@ export interface SourceControlAPI extends SourceControlBranchWrites, SourceContr
   resetRepositoryBinding(intent: SourceControlRepositoryBindingResetIntent): Promise<SourceControlBindingRead>;
   repositoryProviderBindingMutate(input: SourceControlProviderBindingMutation): Promise<SourceControlBindingRead>;
   authInstances(): Promise<SourceControlIdentity[]>;
-  capabilities(identity: SourceControlIdentity, directory?: string): Promise<SourceControlCapabilities>;
+  capabilities(identity: SourceControlIdentity, directory?: string, options?: { noDeviceGrant?: boolean }): Promise<SourceControlCapabilities>;
   authStatus(identity: SourceControlIdentity, directory?: string): Promise<SourceControlAuthStatus>;
   authStart(identity: SourceControlIdentity): Promise<SourceControlDeviceFlowStart>;
   authComplete(identity: SourceControlIdentity, flowId: string): Promise<SourceControlDeviceFlowComplete>;

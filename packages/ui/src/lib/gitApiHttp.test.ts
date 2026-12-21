@@ -464,31 +464,31 @@ test('nested repository discovery scopes the workspace to the requested root and
 });
 
 describe('gitApiHttp index mutations', () => {
-  test('sends bulk stage payloads as paths', async () => {
+  test('sends bulk stage payloads as paths, each by its exact name', async () => {
     installWindowMock();
     const calls = installFetchMock();
     try {
-      await stageGitFiles('/repo', ['a.ts', 'b.ts']);
+      await stageGitFiles('/repo', ['note', 'note ', ' lead', '  ']);
 
       expect(calls).toHaveLength(1);
       expect(String(calls[0].input)).toBe('/api/git/stage?directory=%2Frepo');
       expect(calls[0].init?.method).toBe('POST');
-      expect(JSON.parse(String(calls[0].init?.body))).toEqual({ paths: ['a.ts', 'b.ts'] });
+      expect(JSON.parse(String(calls[0].init?.body))).toEqual({ paths: ['note', 'note ', ' lead', '  '] });
     } finally {
       restoreMocks();
     }
   });
 
-  test('sends bulk unstage payloads as paths', async () => {
+  test('sends bulk unstage payloads as paths, each by its exact name', async () => {
     installWindowMock();
     const calls = installFetchMock();
     try {
-      await unstageGitFiles('/repo', ['a.ts', 'b.ts']);
+      await unstageGitFiles('/repo', ['note', 'note ', ' lead', '  ']);
 
       expect(calls).toHaveLength(1);
       expect(String(calls[0].input)).toBe('/api/git/unstage?directory=%2Frepo');
       expect(calls[0].init?.method).toBe('POST');
-      expect(JSON.parse(String(calls[0].init?.body))).toEqual({ paths: ['a.ts', 'b.ts'] });
+      expect(JSON.parse(String(calls[0].init?.body))).toEqual({ paths: ['note', 'note ', ' lead', '  '] });
     } finally {
       restoreMocks();
     }
@@ -512,7 +512,7 @@ describe('gitApiHttp index mutations', () => {
     installWindowMock();
     const calls = installFetchMock();
     try {
-      const stageError = await captureError(() => stageGitFiles('/repo', [' ', '']));
+      const stageError = await captureError(() => stageGitFiles('/repo', ['', '']));
       const unstageError = await captureError(() => unstageGitFiles('/repo', []));
 
       expect(stageError).toBeInstanceOf(Error);
@@ -527,6 +527,29 @@ describe('gitApiHttp index mutations', () => {
 });
 
 describe('gitApiHttp branch comparisons', () => {
+  test('preserves the literal log filters and raw amend message across HTTP', async () => {
+    installWindowMock();
+    const urls: URL[] = [];
+    const tip = {
+      hash: 'a'.repeat(40), date: '2026-01-05T10:00:00Z', refs: 'HEAD -> main', parents: [],
+      message: 'Retry requests', body: 'Limit the delay', rawMessage: 'Retry\nrequests\n\nLimit the delay',
+      author_name: 'Relay Desk', author_email: 'dev@relay-desk.test', filesChanged: 1, insertions: 2, deletions: 0,
+    };
+    globalThis.fetch = Object.assign(async (input: RequestInfo | URL) => {
+      urls.push(new URL(String(input), 'http://localhost'));
+      return Response.json({ latest: tip, all: [tip], total: 1 });
+    }, previousFetch);
+    try {
+      const filters = { search: 'retry + delay', author: 'Relay Desk', file: 'src/a [1].ts', since: tip.date };
+      const result = await getGitLog('/repo', { ...filters, all: true, maxCount: 50 });
+      expect(Object.fromEntries(urls[0].searchParams)).toMatchObject({ ...filters, all: 'true', maxCount: '50' });
+      expect(result.latest?.rawMessage).toBe(tip.rawMessage);
+      expect(result.all).toEqual([tip]);
+    } finally {
+      restoreMocks();
+    }
+  });
+
   test('sends commit hashes and rename paths without trimming and rejects incomplete commit lists', async () => {
     installWindowMock();
     const urls: URL[] = [];

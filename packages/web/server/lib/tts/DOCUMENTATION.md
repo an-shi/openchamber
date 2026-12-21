@@ -10,6 +10,10 @@ paths answer 410 locally.
 
 ## Entrypoints and structure
 
+For macOS `say`, automatic language matching accepts `languageVoices` entries
+with `language` and `voice`. Use a preferred name only when an installed voice
+with that name has the detected language. Otherwise keep normal selection.
+
 - `packages/web/server/lib/tts/index.ts`: Public entrypoint loaded lazily by the speech routes. Relative imports keep `.js` specifiers.
 - `packages/web/server/lib/tts/routes.ts`: Express route registration for `/api/voice/*` and `/api/tts/*`. `/api/tts/speak` takes an optional JSON `endpointPath` and answers 400 for an invalid path before contacting the upstream server. `POST /api/tts/voices` takes `{ baseURL }` and answers the custom server's voice ids, or a `code` saying why it could not; beside either it carries `keyId` only while a typed `openaiCompatible` key is stored, never an OpenCode provider's. `POST /api/tts/voices/approval` takes `{ baseURL, keyId, keyProvider? }` and answers `{ approval: 'added' | 'kept' | 'refused' }`; it contacts no voice server. With `keyProvider` it approves that provider's current key and nothing else, so a typed key with the same bytes never stands in for it, and it asks OpenCode for that provider's key to name it in the approval; without `keyProvider` it approves only the typed `openaiCompatible` key. `added` and `kept` are answered only when the grant exists. `GET /api/voice/key-providers?baseURL=` answers the OpenCode providers that have a key, as `{ providers: [{ id, name, keyId, matches, approved }] }`: `matches` is only the preselection (the provider's base URL has that address's origin), `approved` is whether the user has approved this provider's current key for that origin, and never a key; it answers 503 when OpenCode cannot be asked, which Settings shows as an error and not as an empty list. `POST /api/tts/speak` and `POST /api/tts/voices` take an optional `keyProvider`, and dictation an optional `openaiCompatible.keyProvider`: the user's choice of provider key (a provider id, `''` for none, absent while they have not chosen).
 - `packages/web/server/lib/tts/capability-runtime.ts`: runtime helper for probing local macOS `say` TTS voice capability.
@@ -256,7 +260,7 @@ The writing system decides most cases outright, and Latin-script languages are t
 
 ### Why a kana character settles Japanese
 
-Kana settles Japanese even when Han characters dominate the count; a text with no kana and at least 30% Han is Chinese.
+Kana settles Japanese even when Han characters dominate the count; a text with no kana and at least 30% Han is Chinese. Acronyms and mixed-case names such as API or OpenAI are left out of that share, because a short Chinese sentence about them has more Latin letters than Han.
 
 ### Why a characteristic letter can outrank stopword counts
 

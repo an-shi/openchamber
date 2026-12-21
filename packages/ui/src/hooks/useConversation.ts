@@ -4,10 +4,35 @@ import { useDictationAudioSource } from '@/lib/dictation/use-dictation-audio-sou
 import { Conversation, prefersConversation, rememberConversation, type Phase } from '@/lib/voice/conversation';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useDurationTickerNow } from './useDurationTicker';
-import type { LatestReply, LatestReplyRecord } from '@/lib/messages/latestReply';
+import type { LatestReplyRecord } from '@/lib/messages/latestReply';
+import type { VoicePublications } from '@/lib/voice/conversationSpeech';
 import { flattenAssistantTextParts } from '@/lib/messages/messageText';
-import { useSessionPartsForMessages } from '@/sync/sync-context';
+import { useSessionDirectory, useSessionPartsForMessages } from '@/sync/sync-context';
 import type { UseDictationResult } from './useDictation';
+import { ConversationContext } from '@/components/dictation/ConversationContext';
+import { createChatDraftIdentity, type ChatDraftIdentity } from '@/lib/chatDraftPersistence';
+import type { ComposerDraftControls } from '@/components/chat/composer/state/useComposerDraft';
+import { toast } from '@/components/ui';
+import { useI18n } from '@/lib/i18n';
+
+export function useConversationDraft(identity: ChatDraftIdentity | null, currentSessionId: string | null,
+    isBtwActive: boolean, restoreDraft: ComposerDraftControls['restoreDraft']) {
+    const { instance } = React.useContext(ConversationContext);
+    const { t } = useI18n();
+    React.useLayoutEffect(() => {
+        if (!instance || !identity || isBtwActive || instance.target.sessionId !== currentSessionId) return;
+        instance.saveDraft = text => {
+            const { sessionId, directory } = instance.target;
+            const target = sessionId && sessionId !== identity.sessionId
+                ? createChatDraftIdentity(identity.runtimeKey, directory ?? identity.directory, sessionId)
+                : identity;
+            restoreDraft(target, text, new Set());
+            if (sessionId && sessionId !== useSessionUIStore.getState().currentSessionId) {
+                toast.info(t('chat.chatInput.toast.dictationKeptForOriginalSession'));
+            }
+        };
+    }, [instance, identity, currentSessionId, isBtwActive, restoreDraft, t]);
+}
 
 export function useConversation(allowed: boolean) {
     const target = useChatColumnSession();
@@ -18,12 +43,15 @@ export function useConversation(allowed: boolean) {
         onPcmSegment: () => {},
         onError: () => ref.current?.pause(true),
     });
-    const running = phase !== null && phase !== 'paused' && phase !== 'failed';
+    const running = phase !== null && phase !== 'paused' && phase !== 'failed' && phase !== 'finishing' && phase !== 'draftFailed';
     const now = useDurationTickerNow(running);
     const duration = Math.max(0, Math.floor((now - (ref.current?.startedAt ?? now)) / 1000));
-    const start = React.useCallback((takeRecording?: UseDictationResult['takeRecording']) => {
-        if (!allowed || !target || ref.current) return;
-        if (!target.sessionId && !useSessionUIStore.getState().newSessionDraft.open) return;
+    const start = React.useCallback((takeRecording?: UseDictationResult['takeRecording'], transfer = false) => {
+        const previous = ref.current;
+        if (!allowed || !target || (previous && (!transfer || !previous.canSwitch()))) return;
+        const ui = useSessionUIStore.getState();
+        if (target.sessionId ? target.sessionId !== ui.currentSessionId : !ui.newSessionDraft.open) return;
+        previous?.end();
         rememberConversation(true);
         const instance = new Conversation({ ...target }, mic, next => {
             if (ref.current !== instance) return;
@@ -31,40 +59,44 @@ export function useConversation(allowed: boolean) {
             setPhase(next);
         });
         ref.current = instance;
-        instance.start(takeRecording);
-    }, [allowed, mic, target]);
+        instance.start(takeRecording, transfer && !running);
+    }, [allowed, mic, target, running]);
     React.useLayoutEffect(() => () => {
         const instance = ref.current;
         ref.current = null;
         instance?.end();
     }, []);
-    return { allowed: allowed && Boolean(target), start, phase, duration, running, instance: ref.current, preferred: prefersConversation };
+    const detached = Boolean(ref.current && ref.current.target.sessionId !== target?.sessionId);
+    return { allowed: allowed && Boolean(target), start, phase, duration, running, instance: ref.current, detached, preferred: prefersConversation };
+}
+
+export function useVoiceDirectory(conversation: Conversation, sessionId: string) {
+    const directory = useSessionDirectory(sessionId) || conversation.target.directory;
+    React.useLayoutEffect(() => {
+        if (directory) conversation.target.directory = directory;
+        else conversation.end();
+    }, [conversation, directory]);
+    return directory;
 }
 
 export function useConversationSession(conversation: Conversation | null, sessionId: string | null, working: boolean, blocked: boolean) {
     React.useLayoutEffect(() => {
         if (!conversation) return;
-        if (conversation.target.sessionId !== sessionId) conversation.end();
-        else conversation.activity(working, blocked);
+        if (conversation.target.sessionId === sessionId) conversation.activity(working, blocked);
     }, [conversation, sessionId, working, blocked]);
 }
 
-export function useConversationReply(conversation: Conversation | null, reply: LatestReply | null, history: LatestReplyRecord[]) {
-    React.useEffect(() => {
-        if (!conversation || !reply) return;
-        for (let i = history.length - 1; i >= 0; i--) {
-            const { info } = history[i];
-            if (info.role !== 'user') continue;
-            conversation.reply(info.id, reply.messageId, reply.text);
-            break;
-        }
-    }, [conversation, reply, history]);
-}
-
-export function useConversationPreview(conversation: Conversation | null, id: string | null, directory?: string) {
+export function useConversationSpeech(conversation: Conversation | null, history: LatestReplyRecord[], ready: boolean,
+    chat: boolean, id: string | null, directory?: string, published?: VoicePublications) {
     const ids = React.useMemo(() => conversation && id ? [id] : [], [conversation, id]);
     const parts = useSessionPartsForMessages(ids, directory);
+    React.useLayoutEffect(() => {
+        if (conversation && ready) conversation.observe(history, chat, published);
+    }, [conversation, history, ready, chat, published]);
     React.useEffect(() => {
-        if (conversation && id && parts[id]) conversation.prepare(id, flattenAssistantTextParts(parts[id]));
-    }, [conversation, id, parts]);
+        const tail = history.at(-1);
+        if (!conversation || !ready || !id || !parts[id] || tail?.info.id !== id) return;
+        conversation.stream(tail, parts[id]);
+        conversation.prepare(id, flattenAssistantTextParts(parts[id]));
+    }, [conversation, id, parts, history, ready]);
 }

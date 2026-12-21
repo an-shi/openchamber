@@ -15,7 +15,7 @@ import {
   readDirectoryPermissionSnapshot,
   type DirectoryRecoverySource,
 } from "./directory-recovery-snapshots"
-import { detachedChildren, heldDetachedRequests } from "./detached-child"
+import { detachedChildDirectory, detachedChildren, heldDetachedRequests } from "./detached-child"
 import { noteQuestionFormSnapshot } from "./recoverable-questions"
 import { readDirectoryWindowChildren } from "./session-lineage-loader"
 import { hasKnownCost } from "@/components/chat/work-status/subagentCost"
@@ -124,8 +124,13 @@ async function initializeDirectory(input: DirectoryBootstrapInput, sessions: Pro
   const seededProject = projectID(directory, g.projects)
   if (seededProject) commit({ project: seededProject })
   const paired = locationOf(directory).kind === "node"
-  if (!paired && Object.keys(state.config ?? {}).length === 0 && Object.keys(g.config ?? {}).length > 0) {
-    if (commit({ config: g.config })) emitSyncConfigChanged(directory, g.config)
+  const seed = g.config
+  if (!paired && Object.keys(state.config ?? {}).length === 0 && Object.keys(seed ?? {}).length > 0) {
+    if (commit({ config: seed })) {
+      queueMicrotask(() => {
+        if (!input.isStale?.() && store.getState().config === seed) emitSyncConfigChanged(directory, seed)
+      })
+    }
   }
   commit({ status: "partial" })
   if (input.isStale?.()) return "stale"
@@ -211,6 +216,6 @@ async function initializeDirectory(input: DirectoryBootstrapInput, sessions: Pro
     console.error(`[bootstrap] environment initialization failed for ${directory}`, errors[0].reason)
     return "failed"
   }
-  commit({ status: "complete", requestCoverage: new Set(store.getState().session.map((session) => session.id)) })
+  commit({ status: "complete", requestCoverage: new Set(store.getState().session.filter((session) => !detachedChildDirectory(session.id, directory)).map((session) => session.id)) })
   return "complete"
 }

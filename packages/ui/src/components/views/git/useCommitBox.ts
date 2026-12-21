@@ -13,6 +13,7 @@ import { generateCommitMessage } from '@/lib/gitApi';
 import { useI18n } from '@/lib/i18n';
 import { PendingGitOperationError } from '@/lib/source-control/git-operation-recovery';
 import { useGitStore } from '@/stores/useGitStore';
+import { captureGitActionRuntime } from './gitActionRuntime';
 import { gitRequestErrorMessage } from './gitRequestErrorMessage';
 import type { useCommitCelebration } from './useCommitCelebration';
 import type { useGitOperationRecovery } from './useGitOperationRecovery';
@@ -157,10 +158,10 @@ export function useCommitBox(options: {
     setCommittingIn(directory, pushAfter ? 'commitAndPush' : 'commit');
     const pushRecovery = pushAfter ? recovery.start() : null;
     let outcome: 'pending' | 'local' | 'published' = 'pending';
+    const { isCurrentVisit, inVisit } = captureGitActionRuntime(directory, git);
     try {
       if (!git.createGitCommit) throw new Error('Git commit is unavailable on this runtime');
-      const created = await git.createGitCommit(directory, message, { files, stageFiles: [], amend: amend ?? undefined });
-      if (!current()) return;
+      const created = await inVisit(git.createGitCommit(directory, message, { files, stageFiles: [], amend: amend ?? undefined }));
       outcome = 'local';
       bumpIndexRevision(directory);
       const deletion = celebration.committed(created.summary, { pushAfter, origin, named, amended: Boolean(amend) });
@@ -173,9 +174,9 @@ export function useCommitBox(options: {
           await refreshAfter(directory);
           return;
         }
-        const executePush = await publish.prepare('push', { onOperation: pushRecovery.onOperation });
+        const executePush = await inVisit(publish.prepare('push', { onOperation: pushRecovery.onOperation, isCurrentVisit }));
         setPublishing(directory, true);
-        await executePush();
+        await inVisit(executePush());
         outcome = 'published';
         celebration.pushed({ deletion, origin, named });
       }
@@ -195,7 +196,7 @@ export function useCommitBox(options: {
         await refreshAfter(directory);
         return;
       }
-      if (pushAfter) await refreshAfter(directory);
+      if (pushAfter) await inVisit(refreshAfter(directory));
       const failure = err instanceof BoundGitNetworkOperationError
         ? err.code === 'contributor-publish-cancelled-after-update'
           ? t('gitView.toast.contributorPublishCancelledAfterUpdate')

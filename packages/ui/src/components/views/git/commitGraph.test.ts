@@ -1,31 +1,57 @@
 import { expect, test } from 'bun:test';
-import { commitGraph } from './commitGraph';
+import { layoutCommitGraph } from './commitGraph';
 
-test('a merge splits into its actual parents, then joins at their common ancestor', () => {
-  const graph = commitGraph([
+test('a merged track continues past intervening commits to its base and ends before its column is reused', () => {
+  const commits = [
+    { hash: 'merge', parents: ['main', 'topic'] },
+    { hash: 'topic', parents: ['base'] },
+    { hash: 'main', parents: ['base'] },
+    { hash: 'base', parents: ['older'] },
+    { hash: 'other', parents: [] },
+  ];
+  const { rows } = layoutCommitGraph(commits);
+  const [merge, topic, main, base, other] = rows;
+  expect(layoutCommitGraph(commits.slice(0, 3)).rows).toEqual(rows.slice(0, 3));
+  expect(merge?.segments.find(s => s.track === topic?.track)).toEqual({ from: 0, to: 1, half: 'bottom', track: topic?.track });
+  expect(main?.segments.find(s => s.track === topic?.track)).toEqual({ from: 1, to: 1, half: 'full', track: topic?.track });
+  expect(base?.segments.find(s => s.track === topic?.track)).toEqual({ from: 1, to: 0, half: 'top', track: topic?.track });
+  expect(other?.column).toBe(topic?.column);
+  expect(other?.track).not.toBe(topic?.track);
+  expect(other?.segments).toEqual([{ from: 0, to: 0, half: 'full', track: merge?.track }]);
+});
+
+test('ten parallel tips keep distinct tracks in a 110px gutter and converge on their shared parent', () => {
+  const tips = Array.from({ length: 10 }, (_, i) => ({ hash: String(i), parents: ['root'] }));
+  const graph = layoutCommitGraph([...tips, { hash: 'root', parents: [] }]);
+  expect(graph.width).toBe(110);
+  expect(graph.spacing).toBe(10);
+  expect(new Set(graph.rows.slice(0, 10).map(row => row.column)).size).toBe(10);
+  expect(graph.rows.at(-1)?.segments.map(segment => segment.to)).toEqual(Array(10).fill(0));
+});
+
+test('the filtered log connects a merge to both visible parents and joins their common ancestor', () => {
+  const { rows } = layoutCommitGraph([
     { hash: 'merge', parents: ['main', 'topic'] },
     { hash: 'topic', parents: ['base'] },
     { hash: 'main', parents: ['base'] },
     { hash: 'base', parents: [] },
-  ]);
-  expect(graph.width).toBe(2);
-  expect(graph.rows).toEqual([
-    { lane: 0, incoming: false, through: [], parents: [0, 1] },
-    { lane: 1, incoming: true, through: [0], parents: [1] },
-    { lane: 0, incoming: true, through: [1], parents: [1] },
-    { lane: 1, incoming: true, through: [], parents: [] },
-  ]);
+  ], true);
+  expect(rows[0].segments.map(segment => segment.to)).toEqual([0, 1]);
+  expect(rows[1].column).toBe(1);
+  expect(rows[2].column).toBe(0);
+  expect(rows[3].segments.map(segment => segment.from).sort()).toEqual([0, 1]);
+  expect(rows[3].segments.map(segment => segment.to)).toEqual([0, 0]);
 });
 
-test('filter gaps and unrelated branch tips leave no imaginary links', () => {
-  const graph = commitGraph([
+test('a filtered log never draws lines across missing parents or past the last visible row', () => {
+  const { rows } = layoutCommitGraph([
     { hash: 'first', parents: ['not-shown'] },
     { hash: 'second', parents: ['parent'] },
     { hash: 'third', parents: [] },
     { hash: 'parent', parents: ['next-page'] },
-  ]);
-  expect(graph.rows[0].parents).toEqual([]);
-  expect(graph.rows[1].incoming).toBe(false);
-  expect(graph.rows[2]).toEqual({ lane: 1, incoming: false, through: [0], parents: [] });
-  expect(graph.rows[3].parents).toEqual([]);
+  ], true);
+  expect(rows[0].segments).toEqual([]);
+  expect(rows[1].segments.map(segment => segment.half)).toEqual(['bottom']);
+  expect(rows[2].segments.map(segment => segment.half)).toEqual(['full']);
+  expect(rows[3].segments.map(segment => segment.half)).toEqual(['top']);
 });

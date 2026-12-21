@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { removalSafety } from './create-command-lock.js';
 import { registerGitStatusBatchRoute, type NonRepositoryStatus } from './status-batch.js';
 import { registerGitRangeRoutes } from './range-routes.js';
+import { gitLogOptions } from './log-query.js';
 import { registerGitIndexWriteRoutes } from './index-write-routes.js';
 import { isPlainObject, isString } from '../shared/guards.js';
 import { whileReachable } from '../directory-reachability/while-reachable.js';
@@ -1067,7 +1068,7 @@ export function registerGitRoutes(app: Application, {
 
       const { path, paths } = fieldsOf(req.body) ?? {};
       const filePaths = Array.isArray(paths) ? paths : [path];
-      if (!filePaths.some((value) => isString(value) && value.trim())) {
+      if (!filePaths.some((value) => isString(value) && value !== '')) {
         return res.status(400).json({ error: 'path parameter is required' });
       }
 
@@ -1089,7 +1090,7 @@ export function registerGitRoutes(app: Application, {
 
       const { path, paths } = fieldsOf(req.body) ?? {};
       const filePaths = Array.isArray(paths) ? paths : [path];
-      if (!filePaths.some((value) => isString(value) && value.trim())) {
+      if (!filePaths.some((value) => isString(value) && value !== '')) {
         return res.status(400).json({ error: 'path parameter is required' });
       }
 
@@ -1727,7 +1728,7 @@ export function registerGitRoutes(app: Application, {
         return res.status(501).json({ error: 'Worktree bootstrap storage is not available' });
       }
 
-      const status = await getWorktreeBootstrapStatus(directory, { bootstrapStore: worktreeBootstrapStore });
+      const status = await getWorktreeBootstrapStatus(directory, { bootstrapStore: worktreeBootstrapStore, disposeInstance: instanceDisposer() });
       res.json(status);
     } catch (error) {
       console.error('Failed to get worktree bootstrap status:', error);
@@ -1921,18 +1922,7 @@ export function registerGitRoutes(app: Application, {
         return res.status(400).json({ error: 'directory parameter is required' });
       }
 
-      const maxCount = textOf(req.query.maxCount);
-      const all = req.query.all === 'true';
-      const log = await getLog(directory, {
-        maxCount: maxCount ? parseInt(maxCount) : undefined,
-        from: textOf(req.query.from),
-        to: textOf(req.query.to),
-        file: textOf(req.query.file),
-        search: textOf(req.query.search),
-        author: textOf(req.query.author),
-        since: textOf(req.query.since),
-        all
-      });
+      const log = await getLog(directory, gitLogOptions(req.query));
       res.json(log);
     } catch (error) {
       if (errorFields(error)?.code === 'revision_not_found') {

@@ -20,7 +20,8 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { commitGraph, type GraphRow } from './commitGraph';
+import { Input } from '@/components/ui/input';
+import { rankByQuery } from '@/lib/search/fuzzySearch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { Icon } from '@/components/icon/Icon';
@@ -30,6 +31,22 @@ import { useUIStore } from '@/stores/useUIStore';
 import { cn } from '@/lib/utils';
 import type { GitLogEntry } from '@/lib/api/types';
 import type { CommitActionsController } from './useCommitActions';
+import { layoutCommitGraph, trackColor } from './commitGraph';
+import { CommitGraphRow } from './CommitGraphRow';
+
+function highlightTrack(list: HTMLUListElement, track: string | null) {
+  const previous = list.dataset.highlight;
+  if ((previous ?? null) === track) return;
+  if (previous) list.style.removeProperty(`--track-${previous}`);
+  if (track === null) {
+    delete list.dataset.highlight;
+    list.style.removeProperty('--track-rest');
+  } else {
+    list.dataset.highlight = track;
+    list.style.setProperty('--track-rest', '0.45');
+    list.style.setProperty(`--track-${track}`, '1');
+  }
+}
 
 interface ParsedRef {
   name: string;
@@ -144,31 +161,6 @@ export const CommitActionsDropdown: React.FC<{
   );
 };
 
-const graphColors = ['var(--status-info)', 'var(--status-warning)', 'var(--status-success)', 'var(--primary)'];
-
-function GraphCell({ row, width, selected }: { row: GraphRow; width: number; selected: boolean }) {
-  const size = width * 14 + 4;
-  const x = (lane: number) => `${(lane * 14 + 9) / size * 100}%`;
-  const color = (lane: number) => graphColors[lane % graphColors.length];
-  const center = x(row.lane);
-  return (
-    <svg
-      aria-hidden="true"
-      width={size}
-      className="h-full max-w-[25%] shrink-0 self-stretch rtl:-scale-x-100"
-      fill="none"
-      strokeWidth="1.5"
-    >
-      {row.through.map((lane) => <line key={lane} x1={x(lane)} x2={x(lane)} y2="100%" stroke={color(lane)} />)}
-      {row.incoming && <line x1={center} x2={center} y2="50%" stroke={color(row.lane)} />}
-      {row.parents.map((lane) => (
-        <line key={lane} x1={center} y1="50%" x2={x(lane)} y2="100%" stroke={color(lane)} />
-      ))}
-      <circle cx={center} cy="50%" r={selected ? 2.5 : 2} strokeWidth={selected ? 5 : 4} stroke={color(row.lane)} />
-    </svg>
-  );
-}
-
 export function CommitSummary({ commit, actions }: { commit: GitLogEntry; actions: CommitActionsController }) {
   const { t } = useI18n();
   const timeFormat = useUIStore((state) => state.timeFormatPreference);
@@ -198,6 +190,7 @@ export function CommitSummary({ commit, actions }: { commit: GitLogEntry; action
 }
 
 interface CommitListPanelProps {
+  graphMode?: boolean;
   commits: readonly GitLogEntry[];
   selectedHash: string | null;
   loading: boolean;
@@ -219,6 +212,7 @@ interface CommitListPanelProps {
 }
 
 export const CommitListPanel: React.FC<CommitListPanelProps> = ({
+  graphMode = false,
   commits,
   selectedHash,
   loading,
@@ -235,9 +229,29 @@ export const CommitListPanel: React.FC<CommitListPanelProps> = ({
 }) => {
   const { t } = useI18n();
   const timeFormat = useUIStore((state) => state.timeFormatPreference);
-  const graph = React.useMemo(() => commitGraph(commits), [commits]);
+  const [search, setSearch] = React.useState('');
+  const list = React.useRef<HTMLUListElement>(null);
+  const graph = React.useMemo(() => layoutCommitGraph(commits, !graphMode), [commits, graphMode]);
+  const matches = React.useMemo(() => {
+    if (!graphMode || !search.trim()) return null;
+    return new Set(rankByQuery(commits, search, (commit) => [commit.message, commit.author_name, commit.hash, commit.refs]));
+  }, [commits, graphMode, search]);
+  const matchIndex = React.useRef(0);
+  const attachList = React.useCallback((node: HTMLUListElement | null) => {
+    list.current = node;
+    if (!node || !matches) return;
+    matchIndex.current = 0;
+    node.querySelector('[data-commit-match]')?.scrollIntoView({ block: 'center' });
+  }, [matches]);
+  const revealMatch = (step: number) => {
+    const hits = list.current?.querySelectorAll('[data-commit-match]');
+    if (!hits?.length) return;
+    matchIndex.current = (matchIndex.current + step + hits.length) % hits.length;
+    hits[matchIndex.current]?.scrollIntoView({ block: 'center' });
+  };
+
   const dividerIndex = branchDivider ? commits.findIndex((commit) => commit.hash === branchDivider.firstBaseHash) : -1;
-  const showDivider = branchDivider !== null && dividerIndex > 0;
+  const showDivider = !graphMode && branchDivider !== null && dividerIndex > 0;
 
   const formatCommitDate = React.useCallback((raw: string) => {
     const parsed = new Date(raw);
@@ -252,7 +266,34 @@ export const CommitListPanel: React.FC<CommitListPanelProps> = ({
 
   return (
     <div className="@container flex h-full min-h-0 min-w-0 flex-1 flex-col">
-      {toolbar}
+      {graphMode ? (
+        <div className="shrink-0 px-2.5 pt-2 pb-1.5">
+          <div className="relative flex items-center">
+            <Icon name="search" className="pointer-events-none absolute inset-s-2.5 size-3.5 text-muted-foreground" />
+            <Input
+              inputSize="compact"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(event) => {
+                if (matches && event.key === 'Enter' && !event.nativeEvent.isComposing) revealMatch(event.shiftKey ? -1 : 1);
+              }}
+              placeholder={t('commitComparison.search')}
+              aria-label={t('commitComparison.search')}
+              className="ps-8 pe-7"
+            />
+            {search ? (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label={t('gitView.history.actions.cancelButton')}
+                className="absolute inset-e-1.5 flex size-5 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+              >
+                <Icon name="close" className="size-3.5" />
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : toolbar}
       {loading && commits.length === 0 ? (
         <div className="flex min-h-0 flex-1 items-center justify-center gap-2 px-4 text-muted-foreground">
           <Icon name="loader-4" className="size-4 animate-spin" />
@@ -264,7 +305,7 @@ export const CommitListPanel: React.FC<CommitListPanelProps> = ({
           <p className="typography-meta text-muted-foreground">{error}</p>
           <Button variant="outline" size="sm" onClick={onRefresh}>{t('diffView.actions.retry')}</Button>
         </div>
-      ) : commits.length === 0 ? (
+      ) : commits.length === 0 || matches?.size === 0 ? (
         <div className="flex flex-1 items-center justify-center px-4 text-center typography-meta text-muted-foreground">
           {t('commitComparison.noCommits')}
         </div>
@@ -275,8 +316,17 @@ export const CommitListPanel: React.FC<CommitListPanelProps> = ({
           disableHorizontal
           preventOverscroll
         >
-          <ul className="flex flex-col">
+          <ul key={graphMode ? 'graph' : 'list'} ref={attachList} className="flex flex-col"
+            onPointerOver={(event) => {
+              if (event.pointerType !== 'mouse') return;
+              const target = event.target;
+              const track = target instanceof Element ? target.closest('[data-track]')?.getAttribute('data-track') : null;
+              if (track) highlightTrack(event.currentTarget, track);
+            }}
+            onPointerLeave={event => highlightTrack(event.currentTarget, null)}
+          >
             {commits.map((entry, index) => {
+              const row = graph.rows[index];
               const isSelected = entry.hash === selectedHash;
               const refs = parseRefs(entry.refs);
               const disabled = actions.busyHash !== null;
@@ -301,13 +351,15 @@ export const CommitListPanel: React.FC<CommitListPanelProps> = ({
                       </Tooltip>
                     </li>
                   ) : null}
-                  <li>
+                  <li data-track={row?.track}>
                     <ContextMenu>
                       <ContextMenuTrigger className="block w-full">
                         <button
                           type="button"
                           aria-pressed={isSelected}
                           title={`${entry.message}\n${entry.author_name} · ${formatCommitDate(entry.date)}\n${entry.hash}`}
+                          data-commit-match={matches?.has(entry) ? '' : undefined}
+                          style={{ paddingInlineStart: graph.width + 10 }}
                           onClick={() => onSelectCommit(entry)}
                           ref={isSelected && focusSelected ? (node) => {
                             if (!node) return;
@@ -315,37 +367,84 @@ export const CommitListPanel: React.FC<CommitListPanelProps> = ({
                             onFocused?.();
                           } : undefined}
                           className={cn(
-                            'flex h-11 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-start transition-colors @[31rem]:h-8',
+                            'relative flex w-full min-w-0 rounded-md text-start transition-colors',
+                            graphMode ? 'flex-col gap-0.5 px-2.5 py-2' : 'h-11 items-center gap-2 px-1.5 @[31rem]:h-8',
+                            matches && !matches.has(entry) && '[&>div]:opacity-40 hover:[&>div]:opacity-100',
                             isSelected
                               ? 'bg-[var(--interactive-selection)]/45 text-foreground'
                               : 'text-foreground/85 hover:bg-[var(--interactive-hover)]/60 hover:text-foreground',
                           )}
                         >
-                          <GraphCell row={graph.rows[index]} width={graph.width} selected={isSelected} />
-                          <div className="min-w-0 flex-1" title={entry.message}>
-                            <div dir="auto" className={cn('oc-ui-start-align truncate typography-ui-label', isSelected && 'font-semibold')}>
-                              {entry.message}
-                            </div>
-                            <div className="flex min-w-0 items-center gap-2 typography-micro text-muted-foreground @[31rem]:hidden">
-                              <bdi className="truncate">{entry.author_name}</bdi>
-                              <time dateTime={entry.date} className="shrink-0">{formatCommitDate(entry.date)}</time>
-                            </div>
-                          </div>
-                          {refs.length > 0 && (
-                            <span dir="ltr" title={entry.refs} className={cn(
-                              'hidden max-w-[24%] truncate rounded px-1.5 py-0.5 typography-micro @[31rem]:block',
-                              refs.some((ref) => ref.kind === 'head')
-                                ? 'bg-[var(--status-info-background)] text-[var(--status-info)]'
-                                : 'oc-tile-inset text-muted-foreground',
-                            )}>
-                              {refs.map((ref) => ref.name).join(', ')}
-                            </span>
+                          <CommitGraphRow row={row} spacing={graph.spacing} width={graph.width} selected={isSelected} />
+                          {graphMode ? (
+                            <>
+                              {refs.length > 0 ? (
+                                <div className="flex flex-wrap items-center gap-1 pb-0.5">
+                                  {refs.map((ref) => (
+                                    <span
+                                      key={`${ref.kind}:${ref.name}`}
+                                      style={row ? {
+                                        color: `color-mix(in srgb, ${trackColor(row.track)} 70%, var(--foreground))`,
+                                        backgroundColor: `color-mix(in srgb, ${trackColor(row.track)} calc(12% + 18% * var(--track-${row.track}, 0)), transparent)`,
+                                        boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${trackColor(row.track)} calc(65% * var(--track-${row.track}, 0)), transparent)`,
+                                      } : undefined}
+                                      className={cn(
+                                        'inline-flex max-w-full truncate rounded px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none',
+                                        ref.kind === 'head'
+                                          ? 'bg-[var(--status-info-background)] text-[var(--status-info)]'
+                                          : 'oc-tile-inset text-muted-foreground',
+                                      )}
+                                    >
+                                      {ref.name}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : null}
+                              <div
+                                dir="auto"
+                                className={cn(
+                                  'oc-ui-start-align truncate typography-ui-label',
+                                  isSelected ? 'font-semibold text-foreground' : 'font-medium',
+                                )}
+                                title={entry.message}
+                              >
+                                {entry.message}
+                              </div>
+                              <div className="flex min-w-0 items-center gap-1 typography-micro text-muted-foreground">
+                                <span className="min-w-0 truncate">
+                                  {entry.author_name} · {formatCommitDate(entry.date)}
+                                </span>
+                                <span className="shrink-0 font-mono">· {entry.hash.slice(0, 7)}</span>
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div className="min-w-0 flex-1" title={entry.message}>
+                                <div dir="auto" className={cn('oc-ui-start-align truncate typography-ui-label', isSelected && 'font-semibold')}>
+                                  {entry.message}
+                                </div>
+                                <div className="flex min-w-0 items-center gap-2 typography-micro text-muted-foreground @[31rem]:hidden">
+                                  <bdi className="truncate">{entry.author_name}</bdi>
+                                  <time dateTime={entry.date} className="shrink-0">{formatCommitDate(entry.date)}</time>
+                                </div>
+                              </div>
+                              {refs.length > 0 && (
+                                <span dir="ltr" title={entry.refs} className={cn(
+                                  'hidden max-w-[24%] truncate rounded px-1.5 py-0.5 typography-micro @[31rem]:block',
+                                  refs.some((ref) => ref.kind === 'head')
+                                    ? 'bg-[var(--status-info-background)] text-[var(--status-info)]'
+                                    : 'oc-tile-inset text-muted-foreground',
+                                )}>
+                                  {refs.map((ref) => ref.name).join(', ')}
+                                </span>
+                              )}
+                              <span className="hidden w-[16%] truncate typography-meta text-muted-foreground @[31rem]:block" title={entry.author_email}>
+                                <bdi>{entry.author_name}</bdi>
+                              </span>
+                              <time dateTime={entry.date} className="hidden shrink-0 whitespace-nowrap typography-micro text-muted-foreground @[31rem]:block">{formatCommitDate(entry.date)}</time>
+                              <span dir="ltr" className="shrink-0 font-mono typography-micro text-muted-foreground">{entry.hash.slice(0, 7)}</span>
+                            </>
                           )}
-                          <span className="hidden w-[16%] truncate typography-meta text-muted-foreground @[31rem]:block" title={entry.author_email}>
-                            <bdi>{entry.author_name}</bdi>
-                          </span>
-                          <time dateTime={entry.date} className="hidden shrink-0 whitespace-nowrap typography-micro text-muted-foreground @[31rem]:block">{formatCommitDate(entry.date)}</time>
-                          <span dir="ltr" className="shrink-0 font-mono typography-micro text-muted-foreground">{entry.hash.slice(0, 7)}</span>
                         </button>
                       </ContextMenuTrigger>
                       <ContextMenuContent className="min-w-44">

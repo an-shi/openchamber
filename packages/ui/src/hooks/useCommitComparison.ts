@@ -37,18 +37,19 @@ export function useCommitLogFilterDraft(filter: CommitLogFilter, onFilter: (next
   return { draft, setEdits, reset };
 }
 
-export function useCommitComparison(directory: string | null, branch: string | null, enabled: boolean, preferredHash?: string, maxCount = 50) {
+export function useCommitComparison(directory: string | null, branch: string | null, enabled: boolean, preferredHash?: string, maxCount = 50, allRefs = false) {
   const { git } = useRuntimeAPIs();
   const { t } = useI18n();
   const runtimeKey = useGitStore((state) => state.runtimeKey);
   const scope = commitSelectionKey(directory ?? '', branch, runtimeKey);
   const [filterState, setFilterState] = useState<{ scope: string; filter: CommitLogFilter } | null>(null);
-  const filter = filterState?.scope === scope && !preferredHash ? filterState.filter : DEFAULT_FILTER;
+  const filter = filterState?.scope === scope && !preferredHash && !allRefs ? filterState.filter : DEFAULT_FILTER;
   const setFilter = useCallback((next: CommitLogFilter) => setFilterState({ scope, filter: next }), [scope]);
   const { ref, search, author, since, file } = filter;
   const key = ref || search || author || since || file
     ? JSON.stringify([scope, ref, search, author, since, file])
     : scope;
+  const historyKey = allRefs ? `graph:${key}` : key;
   const selectedCommit = useCommitSelectionStore((state) => state.selections.get(key) ?? null);
   const selectCommit = useCommitSelectionStore((state) => state.select);
   const [history, setHistory] = useState<CommitHistory | null>(null);
@@ -59,34 +60,35 @@ export function useCommitComparison(directory: string | null, branch: string | n
     if (!directory || !enabled) return;
     const id = ++requestId.current;
     const requestRuntime = getRuntimeKey();
-    setHistory((previous) => (previous?.key === key && previous.status === 'ready'
+    setHistory((previous) => (previous?.key === historyKey && previous.status === 'ready'
       ? { ...previous, loadingMore: true }
-      : { key, status: 'loading' }));
+      : { key: historyKey, status: 'loading' }));
     try {
       const to = ref || (branch && branch !== 'HEAD' ? `refs/heads/${branch}` : 'HEAD');
       if (!git.getGitLog) {
-        setHistory({ key, status: 'error', message: t('commitComparison.loadError') });
+        setHistory({ key: historyKey, status: 'error', message: t('commitComparison.loadError') });
         return;
       }
       const result = await git.getGitLog(directory, {
-        maxCount, ...(to === 'all' ? { all: true } : { to }),
+        maxCount, ...(allRefs || to === 'all' ? { all: true } : { to }),
         search, author, file, since: since ? new Date(since + 'T00:00:00').toISOString() : undefined,
       });
       if (requestId.current !== id || getRuntimeKey() !== requestRuntime) return;
       const commits = result.all.slice(0, maxCount);
-      setHistory({ key, status: 'ready', commits });
+      setHistory({ key: historyKey, status: 'ready', commits });
       const previous = useCommitSelectionStore.getState().selections.get(key);
       if (!previous || !commits.some((entry) => entry.hash === previous.hash)) {
+        const graphHead = allRefs ? commits.find((commit) => /(?:^|, )HEAD(?: -> |,|$)/.test(commit.refs)) : undefined;
         const initial = preferredHashRef.current
           ? commits.find((commit) => commit.hash === preferredHashRef.current)
-          : commits[0];
+          : graphHead ?? commits[0];
         if (initial) selectCommit(key, initial);
       }
     } catch (error) {
       if (requestId.current !== id || getRuntimeKey() !== requestRuntime) return;
-      setHistory({ key, status: 'error', message: error instanceof Error ? error.message : t('commitComparison.loadError') });
+      setHistory({ key: historyKey, status: 'error', message: error instanceof Error ? error.message : t('commitComparison.loadError') });
     }
-  }, [branch, directory, enabled, git, key, maxCount, selectCommit, t, ref, search, author, since, file]);
+  }, [allRefs, branch, directory, enabled, git, historyKey, key, maxCount, selectCommit, t, ref, search, author, since, file]);
 
   useEffect(() => {
     if (preferredHash) setFilterState(null);
@@ -97,7 +99,7 @@ export function useCommitComparison(directory: string | null, branch: string | n
     return () => { requestId.current += 1; };
   }, [refresh]);
 
-  const current = history?.key === key ? history : null;
+  const current = history?.key === historyKey ? history : null;
   return {
     filter,
     setFilter,
