@@ -33,6 +33,7 @@ test('desktop titles follow saved instance names across transport changes and re
   const { useWindowTitle } = await import('./useWindowTitle');
   const { I18nProvider } = await import('@/lib/i18n');
   const { useProjectsStore } = await import('@/stores/useProjectsStore');
+  const { useUIStore } = await import('@/stores/useUIStore');
   const { applyNodeMarks, parseNodeMarks } = await import('@/lib/locations/nodes-store');
   const { useSessionUIStore } = await import('@/sync/session-ui-store');
   const { markMiniChatWindow } = await import('@/lib/miniChatWindow');
@@ -60,6 +61,9 @@ test('desktop titles follow saved instance names across transport changes and re
       useSessionUIStore.setState({ currentSessionId: 'on-machine', currentSessionDirectory: '/nodes/a1b2c3d4e5f6/srv/notes' });
     });
     expect(document.title).toBe('notes | Local | OpenChamber');
+    await act(async () => useUIStore.getState().openContextSurface('/nodes/a1b2c3d4e5f6/srv/notes', 'file'));
+    expect(document.title).toBe('notes | Local | OpenChamber');
+    await act(async () => useUIStore.getState().closeFileWorkspace());
     await act(async () => useSessionUIStore.setState({ currentSessionId: null, currentSessionDirectory: null }));
     await act(async () => {
       switchRuntimeEndpoint({ apiBaseUrl: 'https://server.example', runtimeKey: 'host:remote' });

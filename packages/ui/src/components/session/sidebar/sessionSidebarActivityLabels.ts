@@ -2,6 +2,7 @@ import type { SessionSidebarActivityKey } from './sessionSidebarRowModel';
 
 export const ACTIVITY_TITLE_KEY = {
   pages: 'sessions.sidebar.activity.pagesTitle',
+  files: 'contextPanel.mode.files',
   pinned: 'sessions.sidebar.activity.pinnedTitle',
   work: 'sessions.sidebar.work.title',
   chats: 'sessions.sidebar.activity.chatsTitle',

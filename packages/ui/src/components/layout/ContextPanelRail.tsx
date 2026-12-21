@@ -88,7 +88,7 @@ import { normalizeContextPanelDirectoryKey, useUIStore } from '@/stores/useUISto
 import { useGuestSurfaces } from '@/hooks/useGuestSurfaces';
 import { useGuestBadgeStore } from '@/lib/guests/badge-store';
 import { useGuestListeningStore } from '@/lib/guests/microphone';
-import { isPluginContextPanelMode, pluginIdFromMode } from '@/lib/surfaces/modes';
+import { isPluginContextPanelMode, pluginIdFromMode, type ContextPanelMode } from '@/lib/surfaces/modes';
 import { railDockOf, shownContextModes, zoneOfMode } from '@/lib/workspace/zones';
 import { ContextRailSurfacesDialog } from './ContextRailSurfacesDialog';
 import { useContextPanelDetach } from './useContextPanelDetach';
@@ -356,9 +356,10 @@ export const ContextPanelRail: React.FC = () => {
   const currentId = useSessionUIStore((state) => state.currentSessionId);
   const { key: lead } = useLeadView(currentId, effectiveDirectory || undefined);
   const waiting = useSessionSelector(currentId, effectiveDirectory || undefined, (session) => getLeadDigest(session)?.questions.length ?? 0);
+  const filesOnly = useUIStore((state) => state.fileWorkspaceDirectory === directoryKey);
   const shownModes = React.useMemo(
-    () => shownContextModes(panelState, contextSurfaceZones),
-    [contextSurfaceZones, panelState],
+    () => filesOnly ? new Set<ContextPanelMode>(['file']) : shownContextModes(panelState, contextSurfaceZones),
+    [contextSurfaceZones, filesOnly, panelState],
   );
   const surfaces = React.useMemo(() => {
     return getVisibleContextRailSurfaces({

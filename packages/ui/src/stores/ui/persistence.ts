@@ -3,7 +3,7 @@ import { contextWindowOwnerId } from '@/lib/contextWindow/role';
 import { createContextWindowUIStorage } from '@/lib/contextWindow/storage';
 import type { ContextWindowRecord } from '@/lib/contextWindow/layoutState';
 import { EMPTY_NOTIFICATION_TEMPLATES, isLegacyDefaultTemplates } from '../utils/notificationTemplates';
-import { zonePlacementSchema } from '@/lib/workspace/zones';
+import { resolveZoneActiveTab, withZoneView, zoneOfMode, zonePlacementSchema } from '@/lib/workspace/zones';
 import { selectionQuickRepliesFromApprovalText } from '@/lib/selectionQuickReplies';
 import { sanitizeWorkStatusSectionOrder } from '@/components/chat/work-status/sections';
 import type { PersistOptions } from 'zustand/middleware';
@@ -38,6 +38,16 @@ const skippingAdoptions = <S>(storage: DeferredPersistStorage<S> | undefined): D
     },
   }
 );
+
+const panelsForStorage = (state: UIStore) => {
+  const panels = withoutForeignComparisons(state.contextPanelByDirectory);
+  const directory = state.fileWorkspaceDirectory;
+  if (!directory) return panels;
+  const panel = panels[directory];
+  const zone = zoneOfMode(state.contextSurfaceZones, 'file');
+  if (!panel || resolveZoneActiveTab(panel, state.contextSurfaceZones, zone)?.mode !== 'file') return panels;
+  return { ...panels, [directory]: withZoneView(panel, zone, { isOpen: false }) };
+};
 
 const uiStorePersistOptions = {
   name: 'ui-store',
@@ -318,7 +328,7 @@ const uiStorePersistOptions = {
     isSidebarOpen: state.isSidebarOpen,
     sidebarFoldedForExpandedZone: state.sidebarFoldedForExpandedZone,
     sidebarWidth: state.sidebarWidth,
-    contextPanelByDirectory: withoutForeignComparisons(state.contextPanelByDirectory),
+    contextPanelByDirectory: panelsForStorage(state),
     contextRailOrder: state.contextRailOrder,
     contextRailHiddenSurfaces: state.contextRailHiddenSurfaces,
     mobileWorkspaceTabOrder: state.mobileWorkspaceTabOrder,

@@ -7,6 +7,7 @@ const panel = () => useUIStore.getState().contextPanelByDirectory['/repo'];
 beforeEach(() => {
   useUIStore.setState({
     contextPanelByDirectory: {},
+    fileWorkspaceDirectory: null,
     contextSurfaceZones: {},
     contextEditorVisible: true,
     contextEditorTreeVisible: true,
@@ -14,6 +15,15 @@ beforeEach(() => {
 });
 
 describe('toggleExpandedContextZone', () => {
+  test('does not expand a hidden panel while Files fills the workspace', () => {
+    const store = useUIStore.getState();
+    store.moveContextSurfaceToZone('terminal', 'left');
+    store.openContextSurface('/repo', 'terminal');
+    store.openContextSurface('/repo', 'file');
+    toggleExpandedContextZone('/repo');
+    expect(panel()?.zones.left.expanded).toBe(false);
+  });
+
   test('expands the zone on screen, then collapses it', () => {
     useUIStore.getState().openContextSurface('/repo', 'git');
     toggleExpandedContextZone('/repo');

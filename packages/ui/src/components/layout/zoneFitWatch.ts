@@ -21,9 +21,10 @@ export const isZoneDisplaced = (directoryKey: string, zone: string): boolean =>
 export const watchZoneFit = ({ directoryKey, folded, readRowWidth }: ZoneFitWatch): (() => void) => {
   const sidesShown = (state: UIState) => {
     const panel = state.contextPanelByDirectory[directoryKey];
+    const files = state.fileWorkspaceDirectory === directoryKey;
     return {
-      left: isZoneShown(panel, state.contextSurfaceZones, 'left'),
-      right: isZoneShown(panel, state.contextSurfaceZones, 'right'),
+      left: !files && isZoneShown(panel, state.contextSurfaceZones, 'left'),
+      right: !files && isZoneShown(panel, state.contextSurfaceZones, 'right'),
     };
   };
   const shownWidth = (state: UIState, side: Side, shown: boolean): number => {
@@ -34,7 +35,7 @@ export const watchZoneFit = ({ directoryKey, folded, readRowWidth }: ZoneFitWatc
   };
   const anyZoneExpanded = (state: UIState): boolean => {
     const panel = state.contextPanelByDirectory[directoryKey];
-    if (!panel) return false;
+    if (!panel || state.fileWorkspaceDirectory === directoryKey) return false;
     return CONTEXT_ZONES.some((zone) => getZoneView(panel, zone).expanded && canZoneExpand(panel, state, zone));
   };
 

@@ -133,6 +133,7 @@ export interface UIStore {
   mobileWorkspaceHiddenTabs: string[];
   mobileWorkStatusHiddenSections: string[];
   contextSurfaceZones: ContextZonePlacement;
+  fileWorkspaceDirectory: string | null;
   contextEditorTreeVisible: boolean;
   fileTreeSide: 'left' | 'right';
   contextEditorVisible: boolean;
@@ -472,6 +473,7 @@ export interface UIStore {
   setWorktreesPageProjectId: (projectId: string | null) => void;
   setSpacesPageProjectId: (projectId: string | null) => void;
   closeMainSurfaces: () => void;
+  closeFileWorkspace: () => void;
   setSettingsDialogOpen: (open: boolean) => void;
   setNewWorktreeDialogOpen: (open: boolean, project?: UIStore['newWorktreeDialogProject']) => void;
   setModelSelectorOpen: (open: boolean) => void;

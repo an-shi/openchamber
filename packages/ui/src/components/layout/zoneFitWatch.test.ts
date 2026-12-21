@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { useUIStore } from '@/stores/useUIStore';
+import { isChatCoveredByPage, useUIStore } from '@/stores/useUIStore';
 import { getZoneView } from '@/lib/workspace/zones';
 import { isZoneDisplaced, watchZoneFit, type SidebarFoldReason } from './zoneFitWatch';
 
@@ -19,6 +19,7 @@ beforeEach(() => {
   rowWidth = 1600;
   useUIStore.setState({
     contextPanelByDirectory: {},
+    fileWorkspaceDirectory: null,
     contextSurfaceZones: {},
     isSidebarOpen: true,
     sidebarFoldedForExpandedZone: false,
@@ -30,6 +31,31 @@ beforeEach(() => {
 afterEach(() => {
   for (const stop of stops) stop();
   stops = [];
+});
+
+describe('Files in the main workspace', () => {
+  for (const zone of ['right', 'left', 'bottom'] as const) {
+    test(`opens from the ${zone} zone without folding the sidebar and restores the active tab`, () => {
+      rowWidth = 600;
+      store().closeContextZone(directory, 'right');
+      store().moveContextSurfaceToZone('file', zone);
+      watch();
+      store().openContextSurface(directory, 'file');
+      expect(isChatCoveredByPage(store())).toBe(true);
+      expect(sidebar().open).toBe(true);
+      store().openContextFile(directory, '/repo/a.ts');
+      store().openContextFile(directory, '/repo/b.ts');
+      store().closeMainSurfaces();
+      expect(isChatCoveredByPage(store())).toBe(false);
+      expect(getZoneView(store().contextPanelByDirectory[directory], zone).isOpen).toBe(false);
+      store().openContextSurface(directory, 'file');
+      const panel = store().contextPanelByDirectory[directory];
+      expect(panel.tabs.filter((tab) => tab.mode === 'file').map((tab) => tab.targetPath)).toEqual(['/repo/a.ts', '/repo/b.ts']);
+      expect(getZoneView(panel, zone).activeTabId).toBe('file:/repo/b.ts');
+      store().openContextSurface(directory, 'file');
+      expect(isChatCoveredByPage(store())).toBe(false);
+    });
+  }
 });
 
 describe('watchZoneFit with an expanded zone', () => {

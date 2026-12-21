@@ -1,5 +1,6 @@
 import React from 'react';
 import { useScrollToMachineCheckout } from '@/hooks/useMachineCheckoutNavigation';
+import { useScrollToFileSection } from '@/hooks/useSidebarFiles';
 import { defaultRangeExtractor, measureElement, useVirtualizer, type VirtualItem, type Virtualizer } from '@tanstack/react-virtual';
 import type { SessionSidebarRow, SessionSidebarRowModel } from './sessionSidebarRowModel';
 import { SessionTreeGuides } from './sessions/SessionTreeGuides';
@@ -138,6 +139,7 @@ export function SessionSidebarRows({
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollRequest, scrollElement]);
   useScrollToMachineCheckout(model, scrollElement, virtualizer);
+  useScrollToFileSection(model.rowIndexByKey.get('activity:files:tree'), scrollElement, virtualizer);
 
   const containerRef = React.useRef<HTMLDivElement>(null);
   const lastLayoutRef = React.useRef<{

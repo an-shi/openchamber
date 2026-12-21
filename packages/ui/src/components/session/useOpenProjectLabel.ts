@@ -1,7 +1,7 @@
 import { useShallow } from 'zustand/react/shallow';
 
 import { nodeIdOfLocation } from '@/lib/locations/location';
-import { isChatCoveredByPage } from '@/stores/ui/navigationActions';
+import { isSessionProjectCoveredByPage } from '@/stores/ui/navigationActions';
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
@@ -12,7 +12,7 @@ export const useOpenProjectLabel = (): string | null => {
     const directory = draft.open ? draft.directoryOverride : currentSessionDirectory;
     return nodeIdOfLocation(directory) ? { directory, sessionId: draft.open ? null : currentSessionId } : null;
   }));
-  const coveredByPage = useUIStore((state) => onMachine !== null && isChatCoveredByPage(state));
+  const coveredByPage = useUIStore((state) => onMachine !== null && isSessionProjectCoveredByPage(state));
   const machineProjectLabel = useSessionProjectLabel(onMachine?.sessionId ?? null, coveredByPage ? null : onMachine?.directory ?? null);
   const activeProjectLabel = useProjectsStore((state) => {
     const project = state.projects.find((candidate) => candidate.id === state.activeProjectId);

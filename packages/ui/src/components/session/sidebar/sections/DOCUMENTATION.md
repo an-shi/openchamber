@@ -1,7 +1,7 @@
 # Sidebar sections
 
-The sidebar is an ordered list of sections. Five are built in (Pages, Chats,
-Pinned, In work, Projects); the user adds their own, each a filter over the works the
+The sidebar is an ordered list of sections. Six are built in (Pages, Chats,
+Pinned, In work, Files, Projects). Users can add their own, each a filter over the works the
 sidebar lists or a group of whole projects. This folder owns which works each
 section lists, the manager and editor that arrange and define them, and Pin to
 with its named pin lists. How the rows are drawn stays with the row model
@@ -264,12 +264,11 @@ the built-in sections' visibility means nothing has to be migrated and an older
 build still shows what the user chose; only the order and the user's sections
 are new.
 
-Pages came after the sections did, so it has no show toggle of its own: it
-follows the surface's hidden list (`sidebarHiddenSections`), as the user's
-sections do. It is not renamable, deletable or filtered. An older client does
-not list `pages` when it saves the order, so the server keeps the stored entry
+Pages and Files use the surface's hidden list (`sidebarHiddenSections`), as
+the user's sections do. Both appear in the desktop layout and have fixed
+names. Older clients can omit them when saving, so the server keeps the stored entry
 of every built-in section a save omits, after the stored neighbour it followed
-(`keepOmittedBuiltinSections` in `settings-helpers.js`): the user's placement
+(`keepOmittedBuiltinSections` in `settings-sidebar.ts`). The user's placement
 survives, and its hidden state does too, since the hidden list keeps ids the
 client does not know. Only a profile that never had a built-in gets it at its
 default place, from the UI normalizer. The server's cap on stored entries counts every

@@ -166,6 +166,14 @@ describe('resolveVisibleSidebarSections', () => {
     expect(visible).toEqual([{ kind: 'projects' }]);
   });
 
+  test('Files follows the desktop section order and its own visibility switch', () => {
+    const sections = [{ kind: 'builtin', id: 'files' }, { kind: 'builtin', id: 'projects' }] as const;
+    const base = { sections, draft: null, draftIsNew: false, show, keepWorkInPlace: false, keepPinnedInPlace: true, customSections: true };
+    expect(resolveVisibleSidebarSections({ ...base, hiddenSections: ['pages'], pages: true })).toEqual([{ kind: 'files' }, { kind: 'projects' }]);
+    expect(resolveVisibleSidebarSections({ ...base, hiddenSections: ['files'], pages: true })).toEqual([{ kind: 'projects' }]);
+    expect(resolveVisibleSidebarSections({ ...base, hiddenSections: [], pages: false })).toEqual([{ kind: 'projects' }]);
+  });
+
   test('Pages shows where the sidebar lists pages, unless hidden', () => {
     const sections = [{ kind: 'builtin', id: 'pages' }, { kind: 'builtin', id: 'projects' }] as const;
     const base = { draft: null, draftIsNew: false, show, keepWorkInPlace: false, keepPinnedInPlace: true, customSections: true };

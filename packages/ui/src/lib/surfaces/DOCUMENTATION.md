@@ -44,7 +44,10 @@ Full-screen extension pages are separate from this rail registry. `contributes.p
   while it decides something (expanded, or that ceiling binds), and applies a
   change that arrives during a side-column animation once it ends. Older
   builds also stored `widthFractionByMode`; hydration ignores it.
-  The file surface with an editor takes its zone's width. Without an
+  On desktop and web, opening Files directly fills the main area. Its tabs
+  occupy the window header and its tree follows the active session in the
+  sidebar. File links from chat can still use the docked editor.
+  A docked file surface with an editor takes its zone's width. Without an
   editor, the panel uses `contextEditorTreeWidth`, the same pixel width as the
   docked file tree. Resizing the tree-only panel updates that shared tree width
   without changing the zone's width. Old `file-tree` width entries are

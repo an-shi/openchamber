@@ -36,6 +36,10 @@ test('a draft waiting for a new space lists nothing of this computer\'s while th
   const { RuntimeAPIContext } = await import('@/contexts/runtimeAPIContext');
   const { createWebAPIs } = await import('../../../../web/src/api/index');
   const { useSessionUIStore } = await import('@/sync/session-ui-store');
+  const { useDirectoryStore } = await import('@/stores/useDirectoryStore');
+  const { useFolderPresenceStore } = await import('@/lib/locations/folderPresence');
+  const initialMissing = useFolderPresenceStore.getState().missing;
+  const initialDirectory = useDirectoryStore.getState().currentDirectory;
   const { useSpacesStore } = await import('@/lib/spaces/spaces-store');
   const { useUIStore } = await import('@/stores/useUIStore');
   const { noteSpaceCreationRequest, resetSpaceCreationRequests } = await import('@/lib/spaces/space-creation-requests');
@@ -78,7 +82,7 @@ test('a draft waiting for a new space lists nothing of this computer\'s while th
   try {
     await act(async () => root.render(
       <SyncProvider sdk={sdk} directory={PROJECT}>
-        <I18nProvider><RuntimeAPIContext.Provider value={apis}><SidebarFilesTree /></RuntimeAPIContext.Provider></I18nProvider>
+        <I18nProvider><RuntimeAPIContext.Provider value={apis}><SidebarFilesTree inSidebar /></RuntimeAPIContext.Provider></I18nProvider>
       </SyncProvider>,
     ));
     await flush();
@@ -97,8 +101,31 @@ test('a draft waiting for a new space lists nothing of this computer\'s while th
     const tabs = useUIStore.getState().contextPanelByDirectory[PROJECT]?.tabs ?? [];
     expect(tabs.filter((tab) => tab.mode === 'file').map((tab) => tab.targetPath)).toEqual([`${SPACE}/logo.png`]);
     expect(useUIStore.getState().contextPanelByDirectory[SPACE]).toBeUndefined();
+    expect(useUIStore.getState().fileWorkspaceDirectory).toBe(PROJECT);
+
+    await act(async () => {
+      useUIStore.getState().closeMainSurfaces();
+      useSessionUIStore.getState().openNewSessionDraft({ directoryOverride: '/other', preserveDirectoryOverride: true });
+    });
+    await flush();
+    expect(listed.at(-1)).toBe('/other');
+    expect(container.querySelector('[data-file-tree-path]')?.getAttribute('data-file-tree-path')).toBe('/other/logo.png');
+
+    await act(async () => useFolderPresenceStore.setState({ missing: new Set(['/other']) }));
+    expect(container.textContent).toContain("This session's folder no longer exists");
+    expect(container.querySelector('button')).toBeNull();
+
+    await act(async () => {
+      useSessionUIStore.getState().closeNewSessionDraft();
+      useDirectoryStore.setState({ currentDirectory: '' });
+    });
+    await flush();
+    expect(container.textContent).toContain('Select a project to browse files.');
+    expect(container.querySelector('[data-file-tree-path]')).toBeNull();
   } finally {
     await act(async () => root.unmount());
+    useFolderPresenceStore.setState({ missing: initialMissing });
+    useDirectoryStore.setState({ currentDirectory: initialDirectory });
     container.remove();
     resetSpaceCreationRequests();
     useSpacesStore.getState().resetForRuntimeSwitch();

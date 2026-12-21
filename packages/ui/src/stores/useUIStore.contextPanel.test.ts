@@ -17,13 +17,49 @@ const getTerminalTab = (directory: string) => getContextPanelTabs(directory).fin
 const originalPersistOptions = useUIStore.persist.getOptions();
 
 beforeEach(() => {
-  useUIStore.setState({ contextPanelByDirectory: {}, contextZoneReturnStack: {}, contextRailOrder: [], contextZoneSizes: {} });
+  useUIStore.setState({ contextPanelByDirectory: {}, fileWorkspaceDirectory: null, contextSurfaceZones: {}, contextZoneReturnStack: {}, contextRailOrder: [], contextZoneSizes: {} });
   useFileDraftsStore.setState({ drafts: {}, pendingClose: null });
   useTerminalStore.getState().clearAll();
 });
 
 describe('useUIStore preview file tabs', () => {
   const fileTabs = () => getContextPanelTabs('/repo').filter((tab) => tab.mode === 'file');
+
+  test('saving a file workspace keeps its tabs without reopening a second tree under chat', () => {
+    const store = useUIStore.getState();
+    store.moveContextSurfaceToZone('file', 'bottom');
+    store.openContextSurface('/repo', 'file');
+    store.openContextFile('/repo', '/repo/a.ts');
+    const live = useUIStore.getState();
+    const saved = originalPersistOptions.partialize?.(live);
+    expect(saved).toMatchObject({ contextPanelByDirectory: { '/repo': {
+      zones: { bottom: { isOpen: false, activeTabId: 'file:/repo/a.ts' } },
+      tabs: [{ targetPath: '/repo/a.ts' }],
+    } } });
+    expect(live.contextPanelByDirectory['/repo'].zones.bottom.isOpen).toBe(true);
+  });
+
+  test('a revealed panel in another zone leaves Files while a background update keeps it open', () => {
+    const store = useUIStore.getState();
+    store.moveContextSurfaceToZone('terminal', 'left');
+    store.openContextSurface('/repo', 'file');
+    store.openContextFile('/repo', '/repo/keep.ts');
+    store.openContextPanelTab('/repo', { mode: 'terminal' }, { reveal: false });
+    expect(useUIStore.getState().fileWorkspaceDirectory).toBe('/repo');
+    store.openContextPanelTab('/repo', { mode: 'terminal' });
+    expect(useUIStore.getState().fileWorkspaceDirectory).toBeNull();
+    expect(fileTabs().map((tab) => tab.targetPath)).toEqual(['/repo/keep.ts']);
+  });
+
+  test('closing the last file leaves the tree open until the placeholder closes', () => {
+    const store = useUIStore.getState();
+    store.openContextSurface('/repo', 'file');
+    store.openContextFile('/repo', '/repo/a.ts');
+    store.closeContextPanelTab('/repo', fileTabs()[0].id);
+    expect(useUIStore.getState().fileWorkspaceDirectory).toBe('/repo');
+    store.closeContextPanelTab('/repo', fileTabs()[0].id);
+    expect(useUIStore.getState().fileWorkspaceDirectory).toBeNull();
+  });
 
   test('keeps edge spaces in file targets, navigation, and restored tab identity', async () => {
     const paths = ['/repo/report.md', '/repo/  report.md', '/repo/report.md  '];

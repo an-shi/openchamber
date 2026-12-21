@@ -26,6 +26,7 @@ import { useSidebarSearchState } from './sidebar/shell/useSidebarSearchState';
 import { useNestedSessionDiscovery } from '@/hooks/useNestedSessionDiscovery';
 import { useSessionMultiSelectStore } from '@/stores/useSessionMultiSelectStore';
 import { updateDesktopSettings } from '@/lib/persistence';
+import { useRevealFileSection } from '@/hooks/useSidebarFiles';
 import { useKeybinds } from '@/hooks/useKeybind';
 import { useSessionProjectViewState } from './sidebar/projects/useSessionProjectViewState';
 import { useProjectRepoStatus } from './sidebar/projects/useProjectRepoStatus';
@@ -523,7 +524,7 @@ const SessionSidebarComponent: React.FC<SessionSidebarProps> = ({
     [machineProjects, normalizedProjects, projectSortOrder, manualProjectOrder],
   );
   const projectView = useSessionProjectViewState({ isVSCode, projects: sortedProjects });
-
+  useRevealFileSection(!mobileVariant && !isVSCode, resetSessionSearch, projectView.actions.setCollapsedActivities);
   useKeybinds({
     collapse_sessions_all: () => {
       if (isVSCode) return false;

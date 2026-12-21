@@ -1488,6 +1488,19 @@ opencodeClient.getFilesystemHomeInfo = async () => ({
 await ensureChatsRootDirectory();
 opencodeClient.getFilesystemHomeInfo = originalHomeInfo;
 
+test('Files has a collapsible tree outside session search and selection', () => {
+  const input = args([]);
+  input.blocks = [{ kind: 'files' }, { kind: 'projects' }];
+  const model = buildSessionSidebarRowModel(input);
+  expect(model.rows.map((row) => row.kind)).toEqual(['activity-header', 'files', 'empty']);
+  expect(model.selectionEntries).toEqual([]);
+  input.collapsedActivities = new Set(['files']);
+  expect(buildSessionSidebarRowModel(input).rows.map((row) => row.kind)).toEqual(['activity-header', 'empty']);
+  input.mode = 'search';
+  input.contentSearchResults = [];
+  expect(buildSessionSidebarRowModel(input).rows.map((row) => row.kind)).toEqual(['empty']);
+});
+
 describe('the Pages section', () => {
   const pages = [{ id: 'source-board', open: false }, { id: 'scheduled', open: true }, { id: 'archive', open: false }, { id: 'guest:notes', open: false }];
 

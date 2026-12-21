@@ -1,5 +1,7 @@
 import { directoryMayHaveActiveProjectAction, useTerminalStore } from '@/stores/useTerminalStore';
 import { clearGuestPendingItem } from '@/lib/guests/item-store';
+import { guardGuestPageLeave } from '@/lib/guests/page-dirty';
+import { isContextWindow } from '@/lib/contextWindow/role';
 import { isPluginContextPanelMode, pluginIdFromMode } from '@/lib/surfaces/modes';
 import { useFilesViewTabsStore } from '../useFilesViewTabsStore';
 import { isVSCodeRuntime } from '@/lib/desktop';
@@ -93,6 +95,17 @@ export const createContextTabActions: UIStoreSlice<
       return;
     }
 
+    const fullFiles = mode === 'file' && !isContextWindow() && !isMobileSurfaceRuntime() && !isVSCodeRuntime();
+    if (fullFiles && get().openGuestPageId) {
+      guardGuestPageLeave(() => {
+        get().closeMainSurfaces();
+        get().openContextSurface(normalizedDirectory, mode);
+      });
+      return;
+    }
+    const workspace = get().fileWorkspaceDirectory;
+    if (workspace && (!fullFiles || workspace !== normalizedDirectory)) get().closeFileWorkspace();
+
     if (isPluginContextPanelMode(mode)) {
       clearGuestPendingItem(pluginIdFromMode(mode));
       const current = get();
@@ -132,12 +145,17 @@ export const createContextTabActions: UIStoreSlice<
       }
     };
 
-    if (zoneView?.isOpen && activeTab?.mode === mode) {
+    const alreadyShown = fullFiles ? workspace === normalizedDirectory : !workspace;
+    if (alreadyShown && zoneView?.isOpen && activeTab?.mode === mode) {
       clearTerminalTarget();
       state.closeContextZone(normalizedDirectory, zone);
       return;
     }
 
+    if (fullFiles) {
+      state.closeMainSurfaces();
+      set({ fileWorkspaceDirectory: normalizedDirectory });
+    }
     if (mode === 'file' && !state.contextEditorTreeVisible
       && !tabs.some((tab) => tab.mode === 'file' && tab.targetPath)) {
       set({ contextEditorTreeVisible: true });
@@ -211,6 +229,9 @@ export const createContextTabActions: UIStoreSlice<
 
     const reveals = options?.reveal !== false;
     const showsFile = nextTab.mode === 'file' && Boolean(nextTab.targetPath) && reveals;
+    if (reveals && nextTab.mode !== 'file' && get().fileWorkspaceDirectory === normalizedDirectory) {
+      get().closeFileWorkspace();
+    }
 
     set((state) => {
       const placement = state.contextSurfaceZones;
@@ -584,6 +605,7 @@ export const createContextTabActions: UIStoreSlice<
       }
 
       const next = closeContextPanelTabs(current, normalizedTabIds, placement);
+      const closesFiles = state.fileWorkspaceDirectory === normalizedDirectory && !getZoneView(next, zoneOfMode(placement, 'file')).isOpen;
       let contextZoneReturnStack = state.contextZoneReturnStack;
 
       for (const zone of CONTEXT_ZONES) {
@@ -599,6 +621,7 @@ export const createContextTabActions: UIStoreSlice<
 
       const clamped = clampContextPanelRoots(byDirectory, 20);
       return {
+        ...(closesFiles && { fileWorkspaceDirectory: null }),
         contextPanelByDirectory: clamped,
         contextZoneReturnStack: pruneContextZoneReturnStacks(contextZoneReturnStack, clamped),
       };

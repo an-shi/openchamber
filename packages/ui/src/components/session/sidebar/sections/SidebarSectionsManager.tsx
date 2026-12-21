@@ -83,6 +83,7 @@ import {
 
 const BUILTIN_TITLE_KEY = {
   pages: 'sessions.sidebar.activity.pagesTitle',
+  files: 'contextPanel.mode.files',
   chats: 'sessions.sidebar.activity.chatsTitle',
   pinned: 'sessions.sidebar.activity.pinnedTitle',
   work: 'sessions.sidebar.work.title',
@@ -232,7 +233,7 @@ const SectionList: React.FC<{ pages: boolean }> = ({ pages }) => {
       <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={SECTION_LIST_MODIFIERS} autoScroll={ROW_DRAG_AUTO_SCROLL} onDragEnd={onDragEnd}>
         <SortableContext items={sections.map((entry) => entry.id)} strategy={verticalListSortingStrategy}>
           <div className="flex flex-col gap-0.5">
-            {sections.map((entry) => (entry.kind === 'builtin' && entry.id === 'pages' && !pages ? null : <SectionRow key={entry.id} entry={entry} />))}
+            {sections.map((entry) => (entry.kind === 'builtin' && (entry.id === 'pages' || entry.id === 'files') && !pages ? null : <SectionRow key={entry.id} entry={entry} />))}
           </div>
         </SortableContext>
       </DndContext>
@@ -314,7 +315,7 @@ const SectionRow: React.FC<{ entry: SidebarSectionEntry }> = ({ entry }) => {
   const sessionWorkEnabled = useUIStore((state) => state.sessionWorkEnabled);
   const name = entry.kind === 'builtin' ? t(BUILTIN_TITLE_KEY[entry.id]) : entry.name;
   let visibility: { shown: boolean; set: (shown: boolean) => void } | null = null;
-  if (entry.kind === 'custom' || entry.id === 'pages') {
+  if (entry.kind === 'custom' || entry.id === 'pages' || entry.id === 'files') {
     visibility = { shown: !hiddenSections.includes(entry.id), set: (shown) => setSidebarSectionHidden(entry.id, !shown) };
   } else if (entry.id === 'chats') {
     visibility = { shown: showChats, set: (shown) => { useSessionDisplayStore.getState().setShowChatsSection(shown); void updateDesktopSettings({ sidebarShowChatsSection: shown }); } };

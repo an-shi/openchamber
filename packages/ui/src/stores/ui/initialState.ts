@@ -25,6 +25,7 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'mobileWorkspaceHiddenTabs'
   | 'mobileWorkStatusHiddenSections'
   | 'contextSurfaceZones'
+  | 'fileWorkspaceDirectory'
   | 'contextEditorTreeVisible'
   | 'fileTreeSide'
   | 'contextEditorVisible'
@@ -274,6 +275,7 @@ export const createInitialUIState = (): Pick<UIStore,
   mobileWorkspaceHiddenTabs: [],
   mobileWorkStatusHiddenSections: ['subagents'],
   contextSurfaceZones: {},
+  fileWorkspaceDirectory: null,
   contextEditorTreeVisible: true,
   fileTreeSide: 'right',
   contextEditorVisible: true,

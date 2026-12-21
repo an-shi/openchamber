@@ -125,6 +125,16 @@ describe('settings helpers', () => {
     expect(helpers.sanitizeSettingsUpdate({ lastDirectory: 42 })).toEqual({});
   });
 
+  it('preserves the Files section position across a save by a client without it', () => {
+    const helpers = createTestHelpers();
+    const sidebarSections = ['pages', 'files', 'chats', 'projects'].map((id) => ({ kind: 'builtin', id }));
+    const stored = helpers.sanitizeSettingsUpdate({ sidebarSections, sidebarHiddenSections: ['files'] });
+    const older = helpers.sanitizeSettingsUpdate({ sidebarSections: sidebarSections.filter((entry) => entry.id !== 'files') });
+    expect(helpers.formatSettingsResponse(helpers.mergePersistedSettings(stored, older))).toMatchObject({
+      sidebarSections, sidebarHiddenSections: ['files'],
+    });
+  });
+
   it('keeps a built-in sidebar section an older client omits, in its place and with its hidden state', () => {
     const helpers = createTestHelpers();
     const builtin = (id) => ({ kind: 'builtin', id });

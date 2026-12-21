@@ -32,6 +32,7 @@ import { RunAutoFusion } from '@/lib/multirun/autoFusion';
 
 import { useUIStore } from '@/stores/useUIStore';
 import { railDockOf } from '@/lib/workspace/zones';
+import { useFileWorkspace } from '@/hooks/useFileWorkspace';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useSpacesStore } from '@/lib/spaces/spaces-store';
 import { useUpdatePolling } from '@/hooks/useUpdatePolling';
@@ -140,6 +141,7 @@ export const MainLayout: React.FC = () => {
     const contextPanelDetached = useContextWindowStore((state) => state.detached);
     const railAtBottom = useUIStore((state) => railDockOf(state.contextSurfaceZones) === 'bottom');
     const isSurfacePageOpen = isScheduledTasksPageOpen || isArchivePageOpen || isIntegrationsCatalogOpen || isUsageStatsPageOpen || isSourceBoardOpen || isOverviewOpen || Boolean(worktreesPageProjectId) || isSpacesPageOpen || isRunOverviewOpen || Boolean(guestPage);
+    const { fileWorkspace, fileHeaderRef } = useFileWorkspace({ isSurfacePageOpen, contextPanelDetached });
     const mainRef = React.useRef<HTMLElement | null>(null);
     const pinChatWidth = usePinWidthThroughLayoutAnimation();
     React.useEffect(() => {
@@ -201,18 +203,18 @@ export const MainLayout: React.FC = () => {
                 <div className="oc-workspace flex flex-1 overflow-hidden" data-page-scroll-lock="true">
                     <LeftSidebar isMobile={isMobile} />
                     <div className="relative flex flex-1 min-w-0 flex-col overflow-y-clip" data-page-scroll-lock="true">
-                        <Header />
+                        <Header fileHeaderRef={fileHeaderRef} />
                         <div className={cn('relative flex flex-1 min-h-0 overflow-y-clip', railAtBottom && 'flex-col')} data-page-scroll-lock="true">
                             <div className="relative flex flex-1 min-h-0 min-w-0 flex-col overflow-y-clip" data-page-scroll-lock="true">
                                 <div className="relative flex flex-1 min-h-0 overflow-y-clip" data-page-scroll-lock="true" data-workspace-row="true">
-                                    {contextPanelDetached ? null : <ContextPanel zone="left" />}
+                                    {contextPanelDetached ? null : <ContextPanel zone="left" fileWorkspace={fileWorkspace} />}
                                     <div className="relative flex flex-1 min-h-0 min-w-0 overflow-y-clip" data-page-scroll-lock="true" data-chat-area="true">
                                         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" data-workspace-chat="true">
-                                        <div className={cn('oc-chat-frame oc-workspace-panel relative flex min-h-0 flex-1 overflow-hidden', contextPanelDetached && 'mb-2')}>
-                                        {!isSurfacePageOpen && <ThemeBackdrop />}
+                                        <div className={cn('oc-chat-frame oc-workspace-panel relative flex min-h-0 flex-1 overflow-hidden', contextPanelDetached && 'mb-2', fileWorkspace && 'invisible')} inert={fileWorkspace ? true : undefined}>
+                                        {!isSurfacePageOpen && !fileWorkspace && <ThemeBackdrop />}
                                         <main ref={mainRef} className="min-h-0 min-w-0 flex-1 overflow-hidden relative" data-page-scroll-lock="true">
                                             <div ref={pinChatWidth} className={cn('absolute inset-0', isSurfacePageOpen && 'invisible')}>
-                                                <ErrorBoundary><ChatView active={!isSettingsDialogOpen && !isSurfacePageOpen} /></ErrorBoundary>
+                                                <ErrorBoundary><ChatView active={!isSettingsDialogOpen && !isSurfacePageOpen && !fileWorkspace} /></ErrorBoundary>
                                             </div>
                                             <ErrorBoundary><OnDemand needed={isRunOverviewOpen} load={loadRunOverview} onFailure={closeMainSurfaces} /></ErrorBoundary>
                                             <ErrorBoundary><OnDemand needed={isScheduledTasksPageOpen} load={loadScheduledTasksDialog} onFailure={closeMainSurfaces} /></ErrorBoundary>
@@ -236,14 +238,14 @@ export const MainLayout: React.FC = () => {
                                                     }} /></ErrorBoundary>
                                             </div>}
                                         </main>
-                                        <div ref={setWorkStatusHost} className={isSurfacePageOpen ? 'hidden' : 'oc-status-host contents'} />
+                                        <div ref={setWorkStatusHost} className={isSurfacePageOpen || fileWorkspace ? 'hidden' : 'oc-status-host contents'} />
                                         </div>
-                                        {contextPanelDetached ? null : <ContextPanel zone="bottom" />}
+                                        {contextPanelDetached ? null : <ContextPanel zone="bottom" fileWorkspace={fileWorkspace} />}
                                         </div>
-                                        <ContextPanel zone="right" />
+                                        <ContextPanel zone="right" fileWorkspace={fileWorkspace} />
                                         {contextPanelDetached ? null : (
                                             <>
-                                                <ContextSurfacePanes />
+                                                <ContextSurfacePanes fileWorkspace={fileWorkspace} />
                                                 <ZoneDropOverlay />
                                                 <ZoneFitArbiter />
                                             </>

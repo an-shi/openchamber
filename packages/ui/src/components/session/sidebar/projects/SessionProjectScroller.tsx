@@ -11,6 +11,7 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
+import { SidebarFilesTree } from '@/components/layout/SidebarFilesTree';
 import { Button } from '@/components/ui/button';
 import { cn, formatPathForDisplay } from '@/lib/utils';
 import { useI18n } from '@/lib/i18n';
@@ -118,6 +119,7 @@ export type SessionProjectScrollerModel = {
 };
 
 export type SessionProjectScrollerView = {
+  isVisible: boolean;
   homeDirectory: string | null;
   hasSessionSearchQuery: boolean;
   hideDirectoryControls: boolean;
@@ -355,6 +357,7 @@ function SessionProjectScrollerComponent({ model, view, actions }: SessionProjec
   const pageById = React.useMemo(() => new Map(sidebarPages.map((page) => [page.id, page])), [sidebarPages]);
 
   const renderRow = React.useCallback((row: SessionSidebarRow): React.ReactNode => {
+    if (row.kind === 'files') return <SidebarFilesTree inSidebar visible={view.isVisible} />;
     if (row.kind === 'page') {
       const page = pageById.get(row.pageId);
       return page ? <SidebarPageRow page={page} /> : null;

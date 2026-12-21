@@ -32,6 +32,11 @@ Neighbouring stores still own terminal state and the files view's open paths.
   wrapped when the store is composed; while the main window's panel is in a
   window of its own, they run there.
 - Context-tab actions retain their terminal and files-view side effects.
+- `fileWorkspaceDirectory` belongs to the main window. The stored panel keeps
+  its tabs and active file with that zone closed so restoring chat cannot also
+  open a second file tree below it.
+- Files covers the chat while keeping the session's project in view. The
+  header and project commands still target the session's machine.
 - Browser tab IDs share one module-level sequence across user and agent tabs.
 - Consumers continue to import the store, public types, constants, and helpers
   from `../useUIStore.ts`.

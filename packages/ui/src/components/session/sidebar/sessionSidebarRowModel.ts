@@ -43,13 +43,13 @@ export type SessionSidebarWorkEntry =
   | { kind: 'draft'; draft: SessionDraft; projectId: string };
 export type SessionSidebarTimelineEntry = SessionSidebarWorkEntry & { activity: TimelineActivity };
 
-export type SessionSidebarActivityKey = 'pages' | 'pinned' | 'work' | 'chats' | 'timeline' | `section:${string}`;
+export type SessionSidebarActivityKey = 'pages' | 'pinned' | 'work' | 'files' | 'chats' | 'timeline' | `section:${string}`;
 
 export const sidebarSectionActivityKey = (id: string): `section:${string}` => `section:${id}`;
 
 const DEFAULT_BLOCKS: readonly SessionSidebarBlock[] = [{ kind: 'chats' }, { kind: 'pinned' }, { kind: 'work' }, { kind: 'projects' }];
 
-export const SIDEBAR_ACTIVITY_KEYS: readonly SessionSidebarActivityKey[] = ['pages', 'chats', 'pinned', 'work', 'timeline'];
+export const SIDEBAR_ACTIVITY_KEYS: readonly SessionSidebarActivityKey[] = ['pages', 'chats', 'pinned', 'work', 'files', 'timeline'];
 export const isPinnedZoneRowKey = (rowKey: string): boolean => /^activity:(?:section:[^/:]+\/)?pinned:/.test(rowKey);
 export const PROJECTS_CAPTION_COLLAPSE_KEY = 'projects';
 
@@ -99,6 +99,7 @@ export type SessionSidebarRow =
   | (RowBase & { kind: 'status'; status: SessionSidebarGroupStatus; group: SessionGroup; groupKey: string; depth?: number; flat?: boolean; detailed?: boolean })
   | (RowBase & { kind: 'show-control'; more: boolean; fewer: boolean; hiddenNodes: SessionNode[]; containerKey: string; currentCount: number; requestedCount: number; increment: number; depth?: number; flat?: boolean; detailed?: boolean })
   | (RowBase & { kind: 'page'; pageId: string; open: boolean })
+  | (RowBase & { kind: 'files' })
   | (RowBase & { kind: 'search-result'; result: ConversationResult; context: ConversationResultContext })
   | (RowBase & { kind: 'search-archived-caption' })
   | (RowBase & { kind: 'search-show-more'; section: SearchResultSection; hidden: number })
@@ -897,19 +898,7 @@ export const buildSessionSidebarRowModel = (args: SessionSidebarRowModelArgs): S
     push({ kind: 'show-control', key: `${containerKey}:show`, estimateSize: STATUS_ESTIMATE, more, fewer, hiddenNodes, containerKey, currentCount: shownCount, requestedCount: requested, increment: listBatchSize, depth: 0, flat: false, detailed: args.detailedZoneRows === true });
   };
 
-  let pageRowCount = 0;
-  const appendPages = (block: Extract<SessionSidebarBlock, { kind: 'pages' }>): void => {
-    if (block.pages.length === 0) return;
-    const start = rows.length;
-    const collapsed = appendActivityHeader('pages');
-    if (!collapsed) {
-      for (const page of block.pages) {
-        push({ kind: 'page', key: `page:${page.id}`, estimateSize: SESSION_ESTIMATE, pageId: page.id, open: page.open });
-      }
-    }
-    pageRowCount += rows.length - start;
-  };
-
+  let navigationRowCount = 0;
   const appendPinned = ({ machine: pinnedOn }: Extract<SessionSidebarBlock, { kind: 'pinned' }>): void => {
     const entries = pinnedOn?.entries ?? [...(args.pinnedItems ?? []).map((item) => ({ kind: 'session' as const, item })), ...(args.pinnedWorktrees ?? [])];
     const cachedPins = new Map(entries.flatMap((entry) => (entry.kind === 'session' ? [[entry.item.node.session.id, entry.item.node.session] as const] : [])));
@@ -1105,7 +1094,17 @@ export const buildSessionSidebarRowModel = (args: SessionSidebarRowModelArgs): S
       computerCollapsed = heading.collapsed;
       underMachine = block.nodeId !== null;
     } else if (!computerCollapsed) switch (block.kind) {
-      case 'pages': appendPages(block); break;
+      case 'pages':
+      case 'files': {
+        if (block.kind === 'pages' && !block.pages.length) break;
+        const start = rows.length;
+        if (!appendActivityHeader(block.kind)) {
+          if (block.kind === 'files') push({ kind: 'files', key: 'activity:files:tree', estimateSize: 280 });
+          else block.pages.forEach((page) => push({ kind: 'page', key: `page:${page.id}`, estimateSize: SESSION_ESTIMATE, pageId: page.id, open: page.open }));
+        }
+        navigationRowCount += rows.length - start;
+        break;
+      }
       case 'chats': appendChats(); break;
       case 'pinned': appendPinned(block); break;
       case 'work': appendWork(); break;
@@ -1115,7 +1114,7 @@ export const buildSessionSidebarRowModel = (args: SessionSidebarRowModelArgs): S
     }
   }
 
-  if ((!search || !args.searchIncomplete) && rows.length === pageRowCount) {
+  if ((!search || !args.searchIncomplete) && rows.length === navigationRowCount) {
     push({ kind: 'empty', key: search ? 'sidebar:search-empty' : 'sidebar:empty', estimateSize: 72, emptyKind: search ? 'search' : 'sidebar' });
   }
   const guides = computeSessionTreeGuides(rows.map(treeLevelOf));

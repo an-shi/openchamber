@@ -58,9 +58,8 @@ import { isCapacitorApp } from '@/lib/platform';
 import { deriveTimelineActivityItems } from '../recent/activitySections';
 import { resolveSidebarSessionLocations, type SidebarSessionLocation } from '../recent/sessionLocation';
 import { ACTIVITY_TITLE_KEY } from '../sessionSidebarActivityLabels';
-import { sidebarComputerKey } from '../sessionSidebarBlocks';
-import { buildSessionSidebarRowModel, PROJECTS_CAPTION_COLLAPSE_KEY, sidebarSectionActivityKey, type SearchResultSection, type SessionSidebarTimelineEntry, type SessionSidebarWorkEntry } from '../sessionSidebarRowModel';
-import { useSidebarBlockDragStore } from './blockDrag';
+import { buildSessionSidebarRowModel, sidebarSectionActivityKey, type SearchResultSection, type SessionSidebarTimelineEntry, type SessionSidebarWorkEntry } from '../sessionSidebarRowModel';
+import { collapsedSectionsForDrag, useSidebarBlockDragStore } from './blockDrag';
 import { retainSidebarRows } from '../retainSidebarRows';
 import { resolveVisibleSidebarSections } from '../sections/sectionMembership';
 import { buildSidebarBlocks, resolveComputersMembership, resolveSidebarComputer } from '../sections/sidebarComputers';
@@ -1083,8 +1082,7 @@ const VisibleSessionProjects: React.FC<SessionProjectCollectionProps> = ({ topol
     ? new Set(orderedSectionsForRender.map((section) => section.project.id))
     : projectView.collapsedProjects), [blockDrag, orderedSectionsForRender, projectView.collapsedProjects]);
   const rowCollapsedActivities = React.useMemo(() => (blockDrag === 'section'
-    ? new Set<string>(['chats', 'pinned', 'work', 'timeline', PROJECTS_CAPTION_COLLAPSE_KEY, ...visibleSections.flatMap((section) => (
-      section.kind === 'custom' ? [sidebarSectionActivityKey(section.section.id)] : [])), ...computers.map((computer) => sidebarComputerKey(computer.nodeId))])
+    ? collapsedSectionsForDrag(visibleSections, computers)
     : projectView.collapsedActivities), [blockDrag, computers, projectView.collapsedActivities, visibleSections]);
   const searchSectionsWithMore = conversationSearch.sectionsWithMore;
   const searchIncomplete = conversationSearch.contentStatus.kind === 'loading' || (conversationSearch.contentStatus.kind === 'ready'
@@ -1188,6 +1186,7 @@ const VisibleSessionProjects: React.FC<SessionProjectCollectionProps> = ({ topol
     singleProjectMode,
   ]);
   const scrollerView = React.useMemo(() => ({
+    isVisible: view.isVisible,
     homeDirectory: view.homeDirectory,
     hasSessionSearchQuery: view.hasSessionSearchQuery,
     hideDirectoryControls: view.hideDirectoryControls,
@@ -1196,6 +1195,7 @@ const VisibleSessionProjects: React.FC<SessionProjectCollectionProps> = ({ topol
     isVSCode: topology.isVSCode,
     projectSortOrder: view.projectSortOrder,
   }), [
+    view.isVisible,
     view.homeDirectory,
     view.hasSessionSearchQuery,
     view.hideDirectoryControls,

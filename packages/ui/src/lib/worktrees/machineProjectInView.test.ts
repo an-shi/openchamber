@@ -98,6 +98,16 @@ describe('machineProjectInView', () => {
     expect(machineProjectInView()).toBeNull();
   });
 
+  test('Files keeps project commands on the machine whose files are open', () => {
+    reading(NOTES);
+    useUIStore.getState().openContextSurface(NOTES, 'file');
+    try {
+      expect(machineProjectInView()).toEqual(notes);
+    } finally {
+      useUIStore.getState().closeFileWorkspace();
+    }
+  });
+
   test("a session in a worktree the machine does not report belongs to the project of the machine's other sessions", () => {
     const worktree = `/nodes/${ID}/home/me/.wt/notes-fix`;
     useGlobalSessionsStore.getState().applySnapshot([session('in-project', NOTES), session('in-worktree', worktree)], []);

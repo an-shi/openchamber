@@ -1,5 +1,8 @@
 import React from 'react';
 
+import { Icon } from '@/components/icon/Icon';
+import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { isRightToLeft, useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { useWindowPointerRelease } from '@/hooks/useWindowPointerRelease';
@@ -8,16 +11,18 @@ import { clampContextEditorTreeWidth, useUIStore } from '@/stores/useUIStore';
 export const EditorTreeColumn: React.FC<{
   visible: boolean;
   fill?: boolean;
-  stretch?: boolean;
+  layout?: 'side' | 'bottom' | 'workspace';
   side: 'left' | 'right';
   children: React.ReactNode;
-}> = ({ visible, fill = false, stretch = false, side, children }) => {
+}> = ({ visible, fill = false, layout = 'side', side, children }) => {
+  const stretch = layout !== 'side';
   const { t } = useI18n();
   const width = useUIStore((state) => state.contextEditorTreeWidth);
   const setWidth = useUIStore((state) => state.setContextEditorTreeWidth);
   const [isResizing, setIsResizing] = React.useState(false);
   const startXRef = React.useRef(0);
   const startWidthRef = React.useRef(width);
+  const maxWidthRef = React.useRef(Infinity);
   const liveWidthRef = React.useRef<number | null>(null);
   const pointerIDRef = React.useRef<number | null>(null);
   const columnRef = React.useRef<HTMLDivElement | null>(null);
@@ -40,7 +45,9 @@ export const EditorTreeColumn: React.FC<{
     pointerIDRef.current = event.pointerId;
     setIsResizing(true);
     startXRef.current = event.clientX;
-    startWidthRef.current = width;
+    const available = columnRef.current?.parentElement?.clientWidth;
+    maxWidthRef.current = layout === 'workspace' && available ? Math.floor(available / 2) : Infinity;
+    startWidthRef.current = Math.min(width, maxWidthRef.current);
     liveWidthRef.current = width;
     event.preventDefault();
   };
@@ -51,7 +58,7 @@ export const EditorTreeColumn: React.FC<{
     }
     const towardEditor = side === 'left' ? event.clientX - startXRef.current : startXRef.current - event.clientX;
     const delta = isRightToLeft(event.currentTarget) ? -towardEditor : towardEditor;
-    const nextWidth = clampContextEditorTreeWidth(startWidthRef.current + delta);
+    const nextWidth = clampContextEditorTreeWidth(Math.min(maxWidthRef.current, startWidthRef.current + delta));
     if (liveWidthRef.current === nextWidth) {
       return;
     }
@@ -87,7 +94,7 @@ export const EditorTreeColumn: React.FC<{
       )}
       style={{
         width: stretched ? '100%' : `${isResizing ? (liveWidthRef.current ?? appliedWidth) : appliedWidth}px`,
-        maxWidth: fill ? '100%' : undefined,
+        maxWidth: fill ? '100%' : layout === 'workspace' ? '50%' : undefined,
         ['--oc-editor-tree-width' as string]: `${isResizing ? (liveWidthRef.current ?? width) : width}px`,
         overflowX: 'clip',
         transitionProperty: isResizing || stretch ? 'none' : 'width',
@@ -120,11 +127,50 @@ export const EditorTreeColumn: React.FC<{
           isResizing && 'pointer-events-none',
           !visible && 'pointer-events-none select-none opacity-0'
         )}
-        style={{ width: stretched ? '100%' : 'var(--oc-editor-tree-width)', maxWidth: fill ? '100%' : undefined }}
+        style={{ width: stretched ? '100%' : 'var(--oc-editor-tree-width)', maxWidth: fill || layout === 'workspace' ? '100%' : undefined }}
         aria-hidden={!visible}
       >
         {children}
       </div>
     </div>
   );
+};
+
+export const EditorPaneToggles = ({ hasOpenEditorFile, showsEditor }: {
+  hasOpenEditorFile: boolean;
+  showsEditor: boolean;
+}) => {
+  const { t } = useI18n();
+  const contextEditorTreeVisible = useUIStore((state) => state.contextEditorTreeVisible);
+  const toggleContextEditorTree = useUIStore((state) => state.toggleContextEditorTree);
+  const toggleContextEditor = useUIStore((state) => state.toggleContextEditor);
+  const fileTreeSide = useUIStore((state) => state.fileTreeSide);
+
+  return (['left', 'right'] as const).map((side) => {
+    const isTree = side === fileTreeSide;
+    if (!isTree && !hasOpenEditorFile) return null;
+    const label = isTree ? t('contextRail.editorTree.toggle') : t('contextRail.editor.toggle');
+    const shown = isTree ? contextEditorTreeVisible : showsEditor;
+    const tooltip = isTree
+      ? t(shown ? 'contextTooltips.panel.hideFileTree' : 'contextTooltips.panel.showFileTree')
+      : t(shown ? 'contextTooltips.panel.hideFileEditor' : 'contextTooltips.panel.showFileEditor');
+    return (
+      <Tooltip key={side}>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={isTree ? toggleContextEditorTree : toggleContextEditor}
+            className="h-7 w-7 p-0"
+            aria-label={label}
+            aria-pressed={shown}
+          >
+            <Icon name={side === 'left' ? 'layout-left' : 'layout-right'} className="h-3.5 w-3.5" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={6}>{tooltip}</TooltipContent>
+      </Tooltip>
+    );
+  });
 };

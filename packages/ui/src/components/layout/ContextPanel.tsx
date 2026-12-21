@@ -1,4 +1,7 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
+import type { FileWorkspace } from '@/hooks/useFileWorkspace';
+import { EditorPaneToggles } from './EditorTreeColumn';
 import { ReceivedPagesTab } from '@/components/chat/sharePages/received/ReceivedPagesTab';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatShortcutForDisplay } from '@/lib/shortcuts';
@@ -337,7 +340,13 @@ const maxPanelHeight = (availableHeight: number | null): number => {
   return Math.max(CONTEXT_PANEL_MIN_HEIGHT, availableHeight - CONTEXT_CHAT_MIN_HEIGHT);
 };
 
-export const ContextPanel: React.FC<{ zone?: ContextZone; variant?: 'center' | 'side' }> = ({ zone = 'right', variant }) => {
+export const ContextPanel: React.FC<{
+  zone?: ContextZone;
+  variant?: 'center' | 'side';
+  fileWorkspace?: FileWorkspace;
+}> = ({ zone = 'right', variant, fileWorkspace }) => {
+  const fullFiles = fileWorkspace?.zone === zone;
+  const behindFiles = Boolean(fileWorkspace && !fullFiles);
   const geometry = ZONE_GEOMETRY[zone];
   const layoutAnimationMs = useLayoutAnimationMs();
   const isVertical = geometry.axis === 'y';
@@ -362,10 +371,7 @@ export const ContextPanel: React.FC<{ zone?: ContextZone; variant?: 'center' | '
   const contextEditorTreeVisible = useUIStore((state) => state.contextEditorTreeVisible);
   const contextEditorTreeWidth = useUIStore((state) => state.contextEditorTreeWidth);
   const setContextEditorTreeWidth = useUIStore((state) => state.setContextEditorTreeWidth);
-  const toggleContextEditorTree = useUIStore((state) => state.toggleContextEditorTree);
   const contextEditorVisible = useUIStore((state) => state.contextEditorVisible);
-  const toggleContextEditor = useUIStore((state) => state.toggleContextEditor);
-  const fileTreeSide = useUIStore((state) => state.fileTreeSide);
   const openNewContextBrowserTab = useUIStore((state) => state.openNewContextBrowserTab);
   const faviconByOrigin = useBrowserFaviconStore((state) => state.byOrigin);
   const [headerSlotEl, setHeaderSlotEl] = React.useState<HTMLDivElement | null>(null);
@@ -384,15 +390,15 @@ export const ContextPanel: React.FC<{ zone?: ContextZone; variant?: 'center' | '
   const workStatusBesidePanel = useRightSlotStore((state) => state.workStatusBesidePanel);
   const chatCovered = useRightSlotStore((state) => state.chatCovered);
   const coveredByPage = isZoneCoveredByPage(zone, chatCovered);
-  const isOpen = Boolean(zoneView.isOpen && storedActiveTab) && !coveredByPage;
+  const isOpen = Boolean(zoneView.isOpen && storedActiveTab) && !coveredByPage && !behindFiles;
   const activeTab = useClosingZoneTab(storedActiveTab, isOpen);
   const hasOpenEditorFile = React.useMemo(
     () => tabs.some((tab) => tab.mode === 'file' && tab.targetPath),
     [tabs],
   );
-  const showsEditor = hasOpenEditorFile && (contextEditorVisible || !contextEditorTreeVisible);
+  const showsEditor = hasOpenEditorFile && (fileWorkspace?.inSidebar || contextEditorVisible || !contextEditorTreeVisible);
   const isTreeOnly = !isVertical && activeTab?.mode === 'file' && !showsEditor;
-  const isExpanded = Boolean(isOpen && zoneView.expanded && !isTreeOnly && !variant);
+  const isExpanded = Boolean(isOpen && zoneView.expanded && !isTreeOnly && !variant && !fullFiles);
   const manualSize = useUIStore((state) => state.contextZoneSizes[zone]);
   const desiredSize = isTreeOnly
     ? contextEditorTreeWidth
@@ -835,19 +841,21 @@ export const ContextPanel: React.FC<{ zone?: ContextZone; variant?: 'center' | '
     window.addEventListener('blur', onCancel);
   }, [activeTab, directoryKey, tabT, zone]);
   React.useEffect(() => {
-    if (!headerEl) return undefined;
+    if (!headerEl || fullFiles) return undefined;
     headerEl.addEventListener('pointerdown', handleHeaderPointerDown);
     return () => headerEl.removeEventListener('pointerdown', handleHeaderPointerDown);
-  }, [handleHeaderPointerDown, headerEl]);
+  }, [fullFiles, handleHeaderPointerDown, headerEl]);
 
+  const HeaderTag = fullFiles ? 'div' : 'header';
   const header = (
-    <header
+    <HeaderTag
       ref={setHeaderEl}
-      className="group/panel-header flex min-h-10 select-none items-stretch border-b border-border"
+      className={cn('group/panel-header flex min-h-10 select-none items-stretch', fullFiles ? 'h-10 min-w-0 flex-1' : 'border-b border-border')}
     >
       {isMultiInstanceMode ? (
         <ContextPagesHeader tab={activeTab ?? null} directoryKey={directoryKey}>
         <SortableTabsStrip
+          className={fullFiles ? 'app-region-no-drag flex-initial' : undefined}
           items={tabItems}
           activeId={activeTab?.id ?? null}
           onSelect={(tabID) => { if (directoryKey) setActiveContextPanelTab(directoryKey, tabID); }}
@@ -874,7 +882,7 @@ export const ContextPanel: React.FC<{ zone?: ContextZone; variant?: 'center' | '
         <div ref={registerHeaderSlot} className="flex min-w-0 flex-1 items-stretch ps-1.5 empty:hidden" />
         </>
       )}
-      <div className="flex h-10 shrink-0 items-center gap-1 self-start px-1.5">
+      <div className={cn('flex h-10 shrink-0 items-center gap-1 self-start px-1.5', fullFiles && 'app-region-no-drag ms-auto')}>
         {activeTab?.mode === 'browser' ? (
           <Tooltip>
           <TooltipTrigger asChild>
@@ -895,35 +903,11 @@ export const ContextPanel: React.FC<{ zone?: ContextZone; variant?: 'center' | '
           <TooltipContent side="bottom" sideOffset={6}>{t('contextPanel.browser.newTab')}</TooltipContent>
           </Tooltip>
         ) : null}
-        {isFileTabActive ? (['left', 'right'] as const).map((side) => {
-          const isTree = side === fileTreeSide;
-          if (!isTree && !hasOpenEditorFile) return null;
-          const label = isTree ? t('contextRail.editorTree.toggle') : t('contextRail.editor.toggle');
-          const shown = isTree ? contextEditorTreeVisible : showsEditor;
-          const tooltip = isTree
-            ? t(shown ? 'contextTooltips.panel.hideFileTree' : 'contextTooltips.panel.showFileTree')
-            : t(shown ? 'contextTooltips.panel.hideFileEditor' : 'contextTooltips.panel.showFileEditor');
-          return (
-            <Tooltip key={side}>
-            <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={isTree ? toggleContextEditorTree : toggleContextEditor}
-              className="h-7 w-7 p-0"
-              aria-label={label}
-              aria-pressed={shown}
-            >
-              <Icon name={side === 'left' ? 'layout-left' : 'layout-right'} className="h-3.5 w-3.5" />
-            </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={6}>{tooltip}</TooltipContent>
-            </Tooltip>
-          );
-        }) : null}
+        {isFileTabActive && !fileWorkspace?.inSidebar ? (
+          <EditorPaneToggles hasOpenEditorFile={hasOpenEditorFile} showsEditor={showsEditor} />
+        ) : null}
         <ContextPanelOpenChatButton tab={activeTab} directoryKey={directoryKey} effectiveDirectory={effectiveDirectory} hidden={Boolean(variant)} />
-        <ContextZoneWindowButtons expandable={!isTreeOnly && !variant} expanded={isExpanded} onToggleExpanded={handleToggleExpanded} />
+        <ContextZoneWindowButtons expandable={!isTreeOnly && !variant && !fullFiles} expanded={isExpanded} onToggleExpanded={handleToggleExpanded} />
         <Tooltip>
         <TooltipTrigger asChild>
         <Button
@@ -940,7 +924,7 @@ export const ContextPanel: React.FC<{ zone?: ContextZone; variant?: 'center' | '
         <TooltipContent side="bottom" sideOffset={6}>{closeButtonLabel}</TooltipContent>
         </Tooltip>
       </div>
-    </header>
+    </HeaderTag>
   );
 
   const closedSize = variant || zone === 'left' ? '0px' : isVertical ? '0.5rem' : '0.375rem';
@@ -950,11 +934,12 @@ export const ContextPanel: React.FC<{ zone?: ContextZone; variant?: 'center' | '
 
   const animationKey = `${isOpen}|${isExpanded}|${workStatusColumn}|${isOpen && cardBesidePanel}|${isOpen ? desiredSize : ''}`;
   const animationKeyRef = React.useRef(animationKey);
-  const coveredRef = React.useRef(chatCovered);
-  const coverChanged = coveredRef.current !== chatCovered;
+  const covered = chatCovered || Boolean(fileWorkspace);
+  const coveredRef = React.useRef(covered);
+  const coverChanged = coveredRef.current !== covered;
   React.useLayoutEffect(() => {
-    coveredRef.current = chatCovered;
-  }, [chatCovered]);
+    coveredRef.current = covered;
+  }, [covered]);
   React.useLayoutEffect(() => {
     if (animationKeyRef.current === animationKey) return;
     animationKeyRef.current = animationKey;
@@ -1014,20 +999,21 @@ export const ContextPanel: React.FC<{ zone?: ContextZone; variant?: 'center' | '
       data-right-slot={zone === 'right' ? '' : undefined}
       data-context-panel-open={isOpen ? 'true' : 'false'}
       data-zone-size={size}
-      data-zone-axis={variant === 'center' ? undefined : isVertical ? 'height' : 'width'}
+      data-zone-axis={fileWorkspace || variant === 'center' ? undefined : isVertical ? 'height' : 'width'}
       tabIndex={-1}
       className={cn(
         // external: https://developer.mozilla.org/en-US/docs/Web/CSS/overflow A hidden axis also makes clip on the other axis compute to hidden.
         'flex min-h-0 flex-col overflow-clip',
         'isolate',
-        variant === 'center' ? 'relative min-h-0 w-full flex-1' : isVertical ? 'relative w-full flex-shrink-0' : 'relative h-full flex-shrink-0',
-        variant === 'center' ? null : isVertical ? 'transition-[height]' : 'transition-[width]',
+        fullFiles ? 'absolute inset-0 z-10' : variant === 'center' ? 'relative min-h-0 w-full flex-1' : isVertical ? 'relative w-full flex-shrink-0' : 'relative h-full flex-shrink-0',
+        fileWorkspace || variant === 'center' ? null : isVertical ? 'transition-[height]' : 'transition-[width]',
+        behindFiles && 'hidden',
         'motion-reduce:transition-none',
       )}
-      style={panelStyle}
+      style={fileWorkspace ? undefined : panelStyle}
     >
       <div ref={focusSinkRef} tabIndex={-1} className="absolute size-0 overflow-hidden outline-none" />
-      {isOpen && variant !== 'center' && (
+      {isOpen && !fullFiles && variant !== 'center' && (
         <div
           className={geometry.handle}
           onPointerDown={handleResizeStart}
@@ -1041,24 +1027,24 @@ export const ContextPanel: React.FC<{ zone?: ContextZone; variant?: 'center' | '
         data-zone-card="" data-theme-part="context-panel"
         className={cn(
           'relative z-10 flex min-h-0 shrink-0 flex-col motion-reduce:transition-none',
-          variant === 'center' ? 'mb-2' : geometry.gutter,
-          zone === 'bottom' && (leftZoneShown ? 'ms-0' : 'ms-[var(--oc-sidebar-gap,0.5rem)]'),
-          isVertical ? null : 'h-[calc(100%-0.5rem)]',
+          fullFiles ? 'oc-chat-frame me-1.5 mb-2 flex-1' : variant === 'center' ? 'mb-2' : geometry.gutter,
+          !fullFiles && zone === 'bottom' && (leftZoneShown ? 'ms-0' : 'ms-[var(--oc-sidebar-gap,0.5rem)]'),
+          isVertical || fullFiles ? null : 'h-[calc(100%-0.5rem)]',
           'oc-panel-edge oc-workspace-panel overflow-hidden bg-background',
-          isVertical ? 'transition-[height,opacity]' : 'transition-[width,opacity]',
+          fullFiles ? null : isVertical ? 'transition-[height,opacity]' : 'transition-[width,opacity]',
           !isOpen && 'opacity-0',
           panelInert && 'pointer-events-none select-none'
         )}
-        style={{
+        style={fullFiles ? undefined : {
           ...(isVertical
             ? { height: variant === 'center' ? 'calc(100% - 0.5rem)' : cardSize, width: leftZoneShown ? '100%' : 'calc(100% - var(--oc-sidebar-gap, 0.5rem))' }
             : { width: cardSize }),
-          transitionDuration: isResizing ? '0ms' : `${layoutAnimationMs}ms`,
+          transitionDuration: coverChanged || isResizing ? '0ms' : `${layoutAnimationMs}ms`,
           transitionTimingFunction: LAYOUT_ANIMATION_EASING,
         }}
         inert={panelInert || undefined}
       >
-      {header}
+      {fullFiles && fileWorkspace.header ? createPortal(header, fileWorkspace.header) : header}
       <div ref={registerBody} className="relative min-h-0 flex-1 overflow-hidden">
         {activeTab?.mode === 'subagents' ? (contentShown ? <ContextPanelHeaderSlotProvider value={headerSlotEl}><LeadContextPanel directory={effectiveDirectory || null} /></ContextPanelHeaderSlotProvider> : null)
           : activeTab && (activeTab.mode !== 'workflows' || contentShown) && (isRemountedSurface(activeTab.mode) || (activeTab.mode === 'pages' && !activeTab.targetPath)) ? activeNonChatContent : null}

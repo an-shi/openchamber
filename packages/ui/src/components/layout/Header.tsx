@@ -20,6 +20,7 @@ import { useSessionWorktreeStore } from '@/sync/session-worktree-store';
 import { formatSessionWorktreeBadge } from '@/sync/session-worktree-contract';
 import { useDirectoryStore as useAppDirectoryStore } from '@/stores/useDirectoryStore';
 import { isChatDirectoryForHome } from '@/lib/chatDirectories';
+import { MainSurfaceTitle } from './MainSurfaceTitle';
 import { useOpenProjectLabel } from '@/components/session/useOpenProjectLabel';
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { useGitBranchLabel } from '@/stores/useGitStore';
@@ -77,7 +78,7 @@ type HeaderSessionSnapshot = {
   slug: string | null;
 };
 
-export const Header: React.FC = () => {
+export const Header: React.FC<{ fileHeaderRef?: React.Ref<HTMLDivElement> }> = ({ fileHeaderRef }) => {
   streamPerfCount('ui.header.render');
   const { t, direction } = useI18n();
   const isSidebarOpen = useUIStore((state) => state.isSidebarOpen);
@@ -452,6 +453,7 @@ export const Header: React.FC = () => {
     return project?.label?.trim() || project?.path?.split('/').pop() || null;
   });
   const activeSurfaceHeader = React.useMemo<{ title: string; subtitle: string | null } | null>(() => {
+    if (fileHeaderRef) return { title: t('contextPanel.mode.files'), subtitle: activeProjectLabel };
     if (guestPage) return { title: guestPage.pageTitle ?? guestPage.name, subtitle: null };
     if (isScheduledSurfaceOpen) {
       return { title: t('sessions.scheduledTasks.dialog.title'), subtitle: null };
@@ -484,7 +486,7 @@ export const Header: React.FC = () => {
       return { title: overviewRunTitle ?? t('multirun.overview.headerTitle'), subtitle: t('multirun.overview.headerTitle') };
     }
     return null;
-  }, [guestPage, isArchiveSurfaceOpen, isIntegrationsCatalogSurfaceOpen, overviewRunTitle, runOverviewKey, isScheduledSurfaceOpen, isSourceBoardSurfaceOpen, isOverviewSurfaceOpen, isUsageStatsSurfaceOpen, spacesSurfaceProjectId, surfaceProjectLabel, t, worktreesSurfaceProjectId]);
+  }, [activeProjectLabel, fileHeaderRef, guestPage, isArchiveSurfaceOpen, isIntegrationsCatalogSurfaceOpen, overviewRunTitle, runOverviewKey, isScheduledSurfaceOpen, isSourceBoardSurfaceOpen, isOverviewSurfaceOpen, isUsageStatsSurfaceOpen, spacesSurfaceProjectId, surfaceProjectLabel, t, worktreesSurfaceProjectId]);
 
 
   const handleOpenDraftMiniChat = React.useCallback(() => {
@@ -750,7 +752,7 @@ export const Header: React.FC = () => {
         macosHeaderSizeClass
       )}
       style={headerChromeStyle}
-      role="tablist"
+      role={fileHeaderRef ? undefined : 'tablist'}
       aria-label={t('header.navigation.mainAria')}
     >
       <div
@@ -766,32 +768,7 @@ export const Header: React.FC = () => {
       />
       <div className="flex min-w-0 flex-1 items-center">
         {activeSurfaceHeader ? (
-          <>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="app-region-no-drag me-1 size-6 text-muted-foreground hover:bg-transparent hover:text-foreground"
-                aria-label={t('header.mainSurface.backToChat')}
-                onClick={() => useUIStore.getState().closeMainSurfaces()}
-              >
-                <Icon name="arrow-left" className="size-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">{t('header.mainSurface.backToChat')}</TooltipContent>
-          </Tooltip>
-          <div className="me-3 flex min-w-0 flex-col items-start px-1 py-0.5 -my-0.5 text-start">
-            <span className="oc-truncate typography-ui-label text-[0.875rem] font-normal leading-tight text-foreground max-w-full">
-              {activeSurfaceHeader.title}
-            </span>
-            {activeSurfaceHeader.subtitle ? (
-              <span className="oc-truncate typography-micro text-[0.65625rem] font-normal leading-tight text-muted-foreground max-w-full">
-                {activeSurfaceHeader.subtitle}
-              </span>
-            ) : null}
-          </div>
-          </>
+          <MainSurfaceTitle {...activeSurfaceHeader} compact={Boolean(fileHeaderRef)} />
         ) : (isVSCode || !sessionTabsEnabled) ? (
           <div className="app-region-no-drag me-3 flex min-w-0 max-w-full items-center gap-0.5 py-0.5 -my-0.5 text-start">
             {isCurrentSessionAiRenaming ? <Icon name="loader-4" className="me-1 size-3 shrink-0 animate-spin text-primary" aria-label={t('sessions.aiRename.generating')} /> : null}
@@ -972,7 +949,9 @@ export const Header: React.FC = () => {
           </div>
         )}
 
-        {activeSurfaceHeader || isVSCode || !sessionTabsEnabled ? <div className="flex-1" /> : null}
+        {activeSurfaceHeader || isVSCode || !sessionTabsEnabled ? (
+          <div ref={fileHeaderRef} className="flex min-w-0 flex-1 items-center" />
+        ) : null}
 
         <div className="flex shrink-0 items-center gap-2">
           {!isVSCode && !activeSurfaceHeader ? (
@@ -981,7 +960,7 @@ export const Header: React.FC = () => {
               <HeaderProjectControls buttonClassName={DESKTOP_HEADER_QUIET_ICON_BUTTON_CLASS} />
             </>
           ) : null}
-          {showMiniChatHeaderAction ? (
+          {showMiniChatHeaderAction && !fileHeaderRef ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
@@ -998,7 +977,7 @@ export const Header: React.FC = () => {
               </TooltipContent>
             </Tooltip>
           ) : null}
-          {!isVSCode ? (
+          {!isVSCode && !fileHeaderRef ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <button

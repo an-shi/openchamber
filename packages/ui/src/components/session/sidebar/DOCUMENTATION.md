@@ -1624,6 +1624,16 @@ of these pages, so `resolveVisibleSidebarSections` leaves it out there
 works: they take no part in search, selection, session drag, pins or section
 membership, and a sidebar with only pages still shows its empty state.
 
+### Files
+
+The Files section uses one measured row for the current session's file tree.
+When the session folder is confirmed missing, the same notice replaces the
+tree and the editor so file actions cannot recreate the folder.
+The tree virtualizes its own contents. Session search and selection skip it.
+Opening Files reveals the row once so a user can fold it again while editing.
+The tree reads the effective session directory, including a selected worktree
+or space. Changing roots discards pending file opens from the previous tree.
+
 ### Add project
 
 Adding a project has four ways in, all `sessionEvents.requestDirectoryDialog()`:

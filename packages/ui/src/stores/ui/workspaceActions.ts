@@ -137,7 +137,8 @@ export const createWorkspaceActions: UIStoreSlice<
       }
 
       const current = touchContextPanelState(prev, state.contextSurfaceZones);
-      if (options?.returnToPrevious) {
+      const closesFiles = state.fileWorkspaceDirectory === normalizedDirectory && zoneOfMode(state.contextSurfaceZones, 'file') === zone;
+      if (options?.returnToPrevious && !closesFiles) {
         const target = resolveContextZoneReturnTarget(
           current,
           state.contextSurfaceZones,
@@ -181,6 +182,7 @@ export const createWorkspaceActions: UIStoreSlice<
 
       const clamped = clampContextPanelRoots(byDirectory, 20);
       return {
+        ...(closesFiles && { fileWorkspaceDirectory: null }),
         contextPanelByDirectory: clamped,
         contextZoneReturnStack: pruneContextZoneReturnStacks(
           clearContextZoneReturnStack(state.contextZoneReturnStack, normalizedDirectory, zone),

@@ -44,6 +44,7 @@ import { getSessionIDFromDedupeKey } from './contextPanelSessionTitles';
 import { ReceivedPagePanel } from '@/components/chat/sharePages/received/ReceivedPagePanel';
 import { EditorTreeColumn } from './EditorTreeColumn';
 import { SidebarFilesTree } from './SidebarFilesTree';
+import type { FileWorkspace } from '@/hooks/useFileWorkspace';
 import { startZoneDragGesture } from './zoneDrag';
 import { ZoneSurfaceDragContext } from './zoneSurfaceDragContext';
 import { useZoneHostsStore } from './zoneHosts';
@@ -74,7 +75,8 @@ type PanelBrowserTab = {
 const browserTabRenderKey = (directory: string, tabId: string): string => `${directory}\u0000${tabId}`;
 const AGENT_TAB_IDLE_SWEEP_MS = 60_000;
 
-export const ContextSurfacePanes: React.FC = () => {
+export const ContextSurfacePanes: React.FC<{ fileWorkspace?: FileWorkspace }> = ({ fileWorkspace }) => {
+  const fileZoneInWorkspace = fileWorkspace?.zone;
   const { t } = useI18n();
   const effectiveDirectory = useEffectiveDirectory() ?? '';
   const directoryKey = React.useMemo(
@@ -108,11 +110,11 @@ export const ContextSurfacePanes: React.FC = () => {
   const storedZones = React.useMemo(() => {
     const viewOf = (zone: ContextZone) => {
       const activeTab = panelState ? resolveZoneActiveTab(panelState, placement, zone) : null;
-      const covered = zone === 'bottom' && chatCovered;
+      const covered = fileZoneInWorkspace ? zone !== fileZoneInWorkspace : zone === 'bottom' && chatCovered;
       return { activeTab, isOpen: Boolean(panelState && getZoneView(panelState, zone).isOpen && activeTab) && !covered };
     };
     return { left: viewOf('left'), right: viewOf('right'), bottom: viewOf('bottom') };
-  }, [chatCovered, panelState, placement]);
+  }, [chatCovered, fileZoneInWorkspace, panelState, placement]);
   const zones = {
     left: { ...storedZones.left, activeTab: useClosingZoneTab(storedZones.left.activeTab, storedZones.left.isOpen) },
     right: { ...storedZones.right, activeTab: useClosingZoneTab(storedZones.right.activeTab, storedZones.right.isOpen) },
@@ -213,7 +215,7 @@ export const ContextSurfacePanes: React.FC = () => {
     [tabs],
   );
   const hasFileTabs = React.useMemo(() => tabs.some((tab) => tab.mode === 'file'), [tabs]);
-  const showsEditor = hasOpenEditorFile && (contextEditorVisible || !contextEditorTreeVisible);
+  const showsEditor = hasOpenEditorFile && (fileWorkspace?.inSidebar || contextEditorVisible || !contextEditorTreeVisible);
   const isFileTabActive = fileZone.activeTab?.mode === 'file';
 
   const handleCloseEditorFile = React.useCallback((filePath: string) => {
@@ -423,7 +425,7 @@ export const ContextSurfacePanes: React.FC = () => {
         >
           {spacePreparing || folderGonePane ? (
             <div className="h-full min-w-0 flex-1">{folderGonePane ?? <SpacePreparing />}</div>
-          ) : hasOpenEditorFile || !contextEditorTreeVisible ? (
+          ) : hasOpenEditorFile || !contextEditorTreeVisible || fileZoneInWorkspace ? (
             <div className={cn('h-full min-w-0 flex-1', hasOpenEditorFile && !showsEditor && 'hidden')}>
               {hasOpenEditorFile ? (
                 <React.Suspense fallback={null}><FilesView visible={!contentHidden(fileZone.zone) && isFileTabActive && showsEditor} onCloseFile={handleCloseEditorFile} /></React.Suspense>
@@ -436,8 +438,13 @@ export const ContextSurfacePanes: React.FC = () => {
               )}
             </div>
           ) : null}
-          {spacePreparing || folderGonePane ? null : (
-            <EditorTreeColumn visible={contextEditorTreeVisible} fill={!showsEditor} stretch={fileZone.zone === 'bottom'} side={fileTreeSide}>
+          {spacePreparing || folderGonePane || fileWorkspace?.inSidebar ? null : (
+            <EditorTreeColumn
+              visible={contextEditorTreeVisible}
+              fill={!showsEditor && (!fileZoneInWorkspace || hasOpenEditorFile)}
+              layout={fileZoneInWorkspace ? 'workspace' : fileZone.zone === 'bottom' ? 'bottom' : 'side'}
+              side={fileTreeSide}
+            >
               <SidebarFilesTree visible={contextEditorTreeVisible && fileZone.isOpen && isFileTabActive} />
             </EditorTreeColumn>
           )}

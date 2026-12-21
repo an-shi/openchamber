@@ -6,6 +6,7 @@ import type { SessionSidebarRow, SessionSidebarRowModelArgs, SessionSidebarWorkE
 export type SessionSidebarBlock =
   | SessionSidebarComputer
   | { kind: 'pages'; pages: readonly { id: string; open: boolean }[] }
+  | { kind: 'files' }
   | { kind: 'chats' }
   | { kind: 'pinned'; machine?: { id: string; nodeId: string; name: string; entries: readonly SessionSidebarWorkEntry[] } }
   | { kind: 'work' }

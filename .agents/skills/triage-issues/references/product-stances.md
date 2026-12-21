@@ -54,6 +54,7 @@ Sections: Runtimes and backends, Platform scope, Localization, Composer, Session
 
 ## Sessions and sidebar
 
+- On desktop and web, Files opens directly in the main workspace with file tabs in the title bar. Its sidebar section follows the current session and defaults to the slot between In work and Projects. Users can move or hide it in Customize sections.
 - The chat follows a streaming reply with its spring glide. Landing each block at once was tried for CPU and looked broken in use; it and a setting to choose between the two are declined (`lib/scroll/DOCUMENTATION.md`).
 - The chat has one activity view. What a turn hides can be brought back by a switch that is off by default (text between steps, all steps open); a selector of view modes (Compact, Show notes, Expanded) is declined ([#8251](https://github.com/openchamber/openchamber/issues/8251)).
 - A send leaves the prompt above the composer with the previous answer in view, and the follow stops only where a reply taller than the screen starts. Placing the sent prompt at the top of the viewport with nothing following the reply shipped once and users read it as a bug; it and a setting to turn the follow off are declined, since scrolling up already releases it (`lib/scroll/DOCUMENTATION.md`).

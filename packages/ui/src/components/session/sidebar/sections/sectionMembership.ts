@@ -12,6 +12,7 @@ import type { SidebarWorkRef } from '../works/sidebarWorks';
 
 export type VisibleSidebarSection =
   | { kind: 'pages' }
+  | { kind: 'files' }
   | { kind: 'chats' }
   | { kind: 'pinned'; claims: boolean }
   | { kind: 'work'; claims: boolean }
@@ -35,7 +36,7 @@ export const resolveVisibleSidebarSections = ({
   draft: CustomSidebarSection | null;
   draftIsNew: boolean;
   focus?: CustomSidebarSection | null;
-  show: Readonly<Record<Exclude<BuiltinSidebarSectionId, 'projects' | 'pages'>, boolean>>;
+  show: Readonly<Record<Exclude<BuiltinSidebarSectionId, 'projects' | 'pages' | 'files'>, boolean>>;
   keepWorkInPlace: boolean;
   keepPinnedInPlace: boolean;
   customSections: boolean;
@@ -51,7 +52,8 @@ export const resolveVisibleSidebarSections = ({
   return entries.flatMap((entry): VisibleSidebarSection[] => {
     if (entry.kind === 'builtin') {
       switch (entry.id) {
-        case 'pages': return pages && !hidden.has('pages') ? [{ kind: 'pages' }] : [];
+        case 'pages':
+        case 'files': return pages && !hidden.has(entry.id) ? [{ kind: entry.id }] : [];
         case 'chats': return show.chats ? [{ kind: 'chats' }] : [];
         case 'pinned': return show.pinned ? [{ kind: 'pinned', claims: !keepPinnedInPlace }] : [];
         case 'work': return show.work ? [{ kind: 'work', claims: !keepWorkInPlace }] : [];
@@ -120,6 +122,7 @@ export const resolveSidebarSectionMembership = ({
   for (const section of sections) {
     switch (section.kind) {
       case 'pages':
+      case 'files':
       case 'chats':
       case 'projects':
         continue;

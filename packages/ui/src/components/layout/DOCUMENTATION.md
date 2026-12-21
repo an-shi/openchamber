@@ -21,6 +21,17 @@ client). VS Code does not mount `ContextPanel`, so it has no such menu.
 
 ## Context panel file tabs
 
+Opening Files from the rail or a sidebar file gives the editor the whole main
+area. Back to chat and session selection leave file tabs and drafts in place.
+The sidebar owns the tree while its Files section is enabled. Hiding that
+section puts the resizable tree back beside the editor.
+
+### Why the file strip moves to the window header
+
+The existing zone owns tab order, previews, unsaved changes and the editor.
+A portal lets it keep that ownership while the strip sits above the main area.
+Chat stays mounted and inert until the user returns.
+
 `ContextPanel` owns the open-file strip in each workspace zone. Its editor mounts `FilesView`, which has no tab row of its own. The file strip enables `SortableTabsStrip`'s `scrollWithWheel` option, so a regular vertical mouse wheel reaches tabs past either edge without changing the open file or showing a scrollbar. Other context panel tab modes keep their existing wheel behavior.
 
 ## Context panel shared pages header
@@ -68,7 +79,7 @@ the panel; in the panel window the rail's control sends it back.
   (`computeZoneDropFrames`): in the panel window a closed side's strip is
   carved out of the center column, and the center card would otherwise run
   under that strip's frame.
-- A file surface with no editor beside its tree fills a bottom or center
+- A docked file surface with no editor beside its tree fills a bottom or center
   zone with the tree; side zones shrink to the tree's width instead.
 
 ## Header session tabs

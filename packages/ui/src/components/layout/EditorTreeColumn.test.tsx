@@ -40,12 +40,12 @@ afterEach(async () => {
   descriptors.clear();
 });
 
-const renderColumn = async () => {
+const renderColumn = async (layout?: 'workspace') => {
   const { I18nProvider } = await import('@/lib/i18n');
   const { EditorTreeColumn } = await import('./EditorTreeColumn');
   await act(async () => root.render(
     <I18nProvider>
-      <EditorTreeColumn visible side="right">
+      <EditorTreeColumn visible side={layout ? 'left' : 'right'} layout={layout}>
         <button type="button" data-testid="row">README.md</button>
       </EditorTreeColumn>
     </I18nProvider>,
@@ -87,4 +87,17 @@ test('a drag released on the grip keeps the new tree width', async () => {
 
   expect(useUIStore.getState().contextEditorTreeWidth).toBe(280);
   expect(treeTakesPointer()).toBe(true);
+});
+
+test('dragging a wide tree in a narrow workspace starts at its visible edge and leaves half for the editor', async () => {
+  const { useUIStore } = await import('@/stores/useUIStore');
+  useUIStore.getState().setContextEditorTreeWidth(480);
+  const { grip } = await renderColumn('workspace');
+  Object.defineProperty(grip.parentElement?.parentElement, 'clientWidth', { value: 600 });
+  await act(async () => grip.dispatchEvent(pointer('pointerdown')));
+  await act(async () => grip.dispatchEvent(pointer('pointermove', { clientX: 260 })));
+  expect(grip.parentElement?.style.width).toBe('260px');
+  await act(async () => grip.dispatchEvent(pointer('pointermove', { clientX: 450 })));
+  await act(async () => grip.dispatchEvent(pointer('pointerup', { clientX: 450 })));
+  expect(useUIStore.getState().contextEditorTreeWidth).toBe(300);
 });

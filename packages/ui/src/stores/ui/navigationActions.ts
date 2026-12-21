@@ -1,8 +1,9 @@
 import { clearGuestPageDirtyForGuest, guardGuestPageLeave } from '@/lib/guests/page-dirty';
 import { isMobileSurfaceRuntime } from '@/lib/runtimeSurface';
+import { resolveZoneActiveTab, zoneOfMode } from '@/lib/workspace/zones';
 import type { UIStore, UIStoreSlice } from './types';
 
-export const isChatCoveredByPage = (state: UIStore): boolean => state.runOverviewKey !== null || (!isMobileSurfaceRuntime() && (
+export const isSessionProjectCoveredByPage = (state: UIStore): boolean => state.runOverviewKey !== null || (!isMobileSurfaceRuntime() && (
   state.isScheduledTasksDialogOpen
   || state.isArchivePageOpen
   || state.isIntegrationsCatalogOpen
@@ -13,6 +14,9 @@ export const isChatCoveredByPage = (state: UIStore): boolean => state.runOvervie
   || (state.isolatedSpacesEnabled && state.spacesPageProjectId !== null)
   || state.openGuestPageId !== null
 ));
+
+export const isChatCoveredByPage = (state: UIStore): boolean =>
+  state.fileWorkspaceDirectory !== null || isSessionProjectCoveredByPage(state);
 
 export const createNavigationActions: UIStoreSlice<
   | 'toggleExpandedInput'
@@ -48,6 +52,7 @@ export const createNavigationActions: UIStoreSlice<
   | 'setOpenGuestPage'
   | 'forceCloseGuestPage'
   | 'closeMainSurfaces'
+  | 'closeFileWorkspace'
   | 'setSettingsDialogOpen'
   | 'setNewWorktreeDialogOpen'
   | 'setModelSelectorOpen'
@@ -277,7 +282,20 @@ export const createNavigationActions: UIStoreSlice<
     set({ openGuestPageId: null });
   },
 
+  closeFileWorkspace: () => {
+    const state = get();
+    const directory = state.fileWorkspaceDirectory;
+    if (!directory) return;
+    const panel = state.contextPanelByDirectory[directory];
+    const zone = zoneOfMode(state.contextSurfaceZones, 'file');
+    if (panel && resolveZoneActiveTab(panel, state.contextSurfaceZones, zone)?.mode === 'file') {
+      state.closeContextZone(directory, zone);
+    }
+    if (get().fileWorkspaceDirectory === directory) set({ fileWorkspaceDirectory: null });
+  },
+
   closeMainSurfaces: () => {
+    get().closeFileWorkspace();
     const state = get();
     if (!state.isScheduledTasksDialogOpen && !state.isArchivePageOpen && !state.isIntegrationsCatalogOpen && !state.isUsageStatsPageOpen && !state.isSourceBoardOpen && !state.isOverviewOpen && !state.worktreesPageProjectId && !state.spacesPageProjectId && !state.runOverviewKey && !state.openGuestPageId) {
       return;

@@ -11,6 +11,7 @@ export const toggleExpandedContextZone = (directory: string | null): void => {
   if (!directory) return;
   const key = normalizeContextPanelDirectoryKey(directory);
   const state = useUIStore.getState();
+  if (state.fileWorkspaceDirectory === key) return;
   const panel = state.contextPanelByDirectory[key];
   const expandable = (zone: ContextZone): boolean => canZoneExpand(panel, state, zone);
 
