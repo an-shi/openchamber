@@ -1640,6 +1640,7 @@ export const dict: Record<I18nKey, string> = {
   'projectRun.partial': 'Вдалося просканувати лише частину проєкту.',
   'projectRun.empty': 'Команд для запуску не знайдено.',
   'projectRun.failed': 'Не вдалося проаналізувати проєкт. Перевірте доступ до папки й повторіть спробу.',
+  'projectRun.commandMissing': 'Команду не знайдено. Проаналізуйте проєкт ще раз, щоб оновити список.',
   'projectRun.logs': 'Переглянути вивід {name}',
   'projectRun.noProject': 'Відкрийте проєкт, щоб знайти команди запуску.',
   "contextRail.surface.terminal.description": "Вбудований термінал",

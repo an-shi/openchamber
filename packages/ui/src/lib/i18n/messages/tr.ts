@@ -1522,6 +1522,7 @@ export const dict = {
   'projectRun.partial': 'Projenin yalnızca bir bölümü taranabildi.',
   'projectRun.empty': 'Çalıştırılabilir komut bulunamadı.',
   'projectRun.failed': 'Proje analiz edilemedi. Klasör erişimini kontrol edip tekrar deneyin.',
+  'projectRun.commandMissing': 'Bu komut bulunamadı. Listeyi güncellemek için projeyi yeniden analiz edin.',
   'projectRun.logs': '{name} çıktısını göster',
   'projectRun.noProject': 'Çalıştırma komutlarını bulmak için bir proje açın.',
   'contextRail.surface.terminal.description': 'Yerleşik terminal',

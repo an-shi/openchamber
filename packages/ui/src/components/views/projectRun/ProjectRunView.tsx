@@ -1,6 +1,7 @@
 import React from 'react';
 import { Icon } from '@/components/icon/Icon';
 import { ContextPanelHeaderToolbar } from '@/components/layout/contextPanelHeaderSlot';
+import { toast } from '@/components/ui';
 import { Button } from '@/components/ui/button';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { Spinner } from '@/components/ui/spinner';
@@ -10,32 +11,38 @@ import { useRunInTerminal } from '@/hooks/useRunInTerminal';
 import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
 import { CHAT_DRAFT_PROJECT_ID } from '@/lib/chatDirectories';
 import { useI18n } from '@/lib/i18n';
+import { normalizePath } from '@/lib/pathNormalization';
 import { captureRuntimeInstance, getRuntimeKey, subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
 import { useTerminalStore } from '@/stores/useTerminalStore';
 import { useUIStore } from '@/stores/useUIStore';
+import { useSessionUIStore } from '@/sync/session-ui-store';
 import { analyzeCommands } from './analysis';
-import { commandDirectory, discoverProject, type ProjectCommand } from './discovery';
+import { commandDirectory, commandKey, discoverProject, findProjectCommand, type ProjectCommand } from './discovery';
+import { projectRunScope, readAnalysis, readLogTabs, saveLogTab, type ProjectRunScope } from './savedAnalysis';
 
 type Props = { directory: string; panelDirectory: string };
-type Result = Awaited<ReturnType<typeof analyzeCommands>>;
 
 export function ProjectRunView(props: Props) {
   const { t } = useI18n();
   const owner = useProjectContextOwner(props.directory);
   const runtime = React.useSyncExternalStore(subscribeRuntimeEndpointChanged, getRuntimeKey, getRuntimeKey);
+  const trees = useSessionUIStore((state) => state.availableWorktreesByProject.get(normalizePath(owner?.path) ?? ''));
   if (!props.directory || !owner || owner.id === CHAT_DRAFT_PROJECT_ID) {
     return <p className="p-4 typography-ui-label text-muted-foreground">{t('projectRun.noProject')}</p>;
   }
-  return <ProjectRunner key={runtime} {...props} />;
+  const project = projectRunScope(runtime, owner, props.directory, trees ?? []);
+  return <ProjectRunner key={project.key} project={project} panelDirectory={props.panelDirectory} />;
 }
 
-function ProjectRunner({ directory, panelDirectory }: Props) {
+function ProjectRunner({ project, panelDirectory }: { project: ProjectRunScope; panelDirectory: string }) {
+  const { directory, key: storageKey } = project;
   const { t } = useI18n();
   const { files } = useRuntimeAPIs();
   const { run, starting } = useRunInTerminal();
-  const [result, setResult] = React.useState<Result>();
+  const [result, setResult] = React.useState(() => readAnalysis(storageKey));
   const [status, setStatus] = React.useState<'idle' | 'analyzing' | 'failed'>('idle');
-  const [logs, setLogs] = React.useState<Record<string, string>>({});
+  const [checking, setChecking] = React.useState<string>();
+  const [logs, setLogs] = React.useState(() => readLogTabs(storageKey));
   const scope = useQueueActionScope(directory);
   const [current] = React.useState(() => captureRuntimeInstance());
 
@@ -46,12 +53,16 @@ function ProjectRunner({ directory, panelDirectory }: Props) {
     try {
       const scan = await discoverProject(files, directory, signal);
       if (!current()) return;
-      const next = await analyzeCommands(scan, directory, signal);
+      const next = await analyzeCommands(scan, project, signal);
       if (signal.aborted || !current()) return;
       setResult(next);
       setStatus('idle');
     } catch {
-      if (current() && !signal.aborted) setStatus('failed');
+      if (current() && !signal.aborted) {
+        setResult(readAnalysis(storageKey));
+        setLogs(readLogTabs(storageKey));
+        setStatus('failed');
+      }
     }
   };
 
@@ -63,22 +74,32 @@ function ProjectRunner({ directory, panelDirectory }: Props) {
 
   const start = async (item: ProjectCommand, key: string) => {
     const signal = scope.current;
-    if (!signal || signal.aborted || !current() || status !== 'idle') return;
-    const cwd = commandDirectory(directory, item.folder);
-    const tabId = await run({ directory: cwd, command: item.command, shell: useUIStore.getState().terminalShell });
+    if (!result || !signal || signal.aborted || !current() || checking || status === 'analyzing') return;
+    setChecking(key);
+    const scan = await discoverProject(files, directory, signal).catch(() => null);
+    if (signal.aborted || !current()) return;
+    setChecking(undefined);
+    const candidate = scan && findProjectCommand(scan, item);
+    if (!candidate) {
+      toast.error(t(scan ? 'projectRun.commandMissing' : 'projectRun.failed'));
+      return;
+    }
+    const cwd = commandDirectory(directory, candidate.folder);
+    const tabId = await run({ directory: cwd, command: candidate.command, shell: useUIStore.getState().terminalShell });
     if (!tabId || signal.aborted || !current()) return;
     useTerminalStore.getState().setTabLabel(cwd, tabId, commandLabel(item));
-    setLogs((previous) => ({ ...previous, [key]: tabId }));
+    setLogs(saveLogTab(storageKey, result, key, tabId));
     showTerminal(cwd, tabId);
   };
 
   const analyzing = status === 'analyzing';
+  const busy = analyzing || starting || !!checking;
   return (
     <div className="flex h-full min-h-0 flex-col typography-ui-label">
       <ContextPanelHeaderToolbar>
         <div className="flex min-w-0 flex-1 items-center gap-2 ps-2">
           <span className="min-w-0 truncate font-medium">{t('contextPanel.mode.projectRun')}</span>
-          <Button size="sm" variant="outline" disabled={analyzing || starting} onClick={() => void analyze()}>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => void analyze()}>
             {analyzing ? <Spinner className="size-4" /> : <Icon name="sparkling" className="size-4" />}
             {t('projectRun.analyze')}
           </Button>
@@ -101,7 +122,7 @@ function ProjectRunner({ directory, panelDirectory }: Props) {
             <section key={kind} className="mt-5">
               <h3 className="mb-1 text-muted-foreground">{t(`projectRun.${kind}`)}</h3>
               {items.map((item) => {
-                const key = item.folder + '\n' + item.command;
+                const key = commandKey(item);
                 const cwd = commandDirectory(directory, item.folder);
                 const label = item.folder ? item.folder + '/' + item.entry : item.entry;
                 return (
@@ -111,10 +132,10 @@ function ProjectRunner({ directory, panelDirectory }: Props) {
                       <code dir="ltr" className="oc-ui-start-align block break-all typography-meta text-muted-foreground">{item.command}</code>
                     </div>
                     {logs[key] && <LogButton cwd={cwd} tabId={logs[key]} name={commandLabel(item)} onClick={showTerminal} />}
-                    <Button size="xs" variant="ghost" disabled={starting || status !== 'idle'}
+                    <Button size="xs" variant="ghost" disabled={busy}
                       aria-label={t('projectActions.actions.runNamedAria', { name: commandLabel(item) })}
                       title={t('markdownRenderer.code.actions.runInTerminalTitle')} onClick={() => void start(item, key)}>
-                      <Icon name="play" className="size-4" />
+                      {checking === key ? <Spinner className="size-4" /> : <Icon name="play" className="size-4" />}
                     </Button>
                   </div>
                 );

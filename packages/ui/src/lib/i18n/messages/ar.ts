@@ -1531,6 +1531,7 @@ export const dict: Record<I18nKey, string> = {
   'projectRun.partial': 'تعذر فحص المشروع بالكامل.',
   'projectRun.empty': 'لم يُعثر على أوامر قابلة للتشغيل.',
   'projectRun.failed': 'تعذر تحليل المشروع. تحقق من إذن الوصول إلى المجلد وأعد المحاولة.',
+  'projectRun.commandMissing': 'تعذّر العثور على هذا الأمر. حلّل المشروع مجددًا لتحديث القائمة.',
   'projectRun.logs': 'عرض مخرجات {name}',
   'projectRun.noProject': 'افتح مشروعًا للعثور على أوامر تشغيله.',
   'contextRail.surface.terminal.description': 'طرفية مدمجة',

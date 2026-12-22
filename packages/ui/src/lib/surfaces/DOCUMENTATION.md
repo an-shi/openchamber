@@ -213,10 +213,16 @@ waits for the release.
 ## Run project
 
 The web and desktop rail open `project-run` in `ContextSurfacePanes.tsx`.
-`components/views/projectRun` keeps the current directory's results while the
-user visits another pane. A change of directory or server discards the scan.
-Only Analyze reads project files. It uses the runtime files API and marks
-incomplete results when a module fails or the scan reaches a limit.
+`components/views/projectRun` saves the last analysis on this device for each
+server, project and checkout. Chats under the primary project root share a list.
+Linked worktrees keep the chat's actual directory because a registered project
+may occupy only a subfolder of the repository. Opening the pane reads the
+saved list without scanning the project or calling the model.
+
+Analyze replaces the list on a complete scan, including an empty result.
+Partial scans keep the new entries first and fill remaining slots with
+previously saved commands, up to the same 120-command limit. An explicit
+access refusal clears the saved list and its terminal links.
 
 ### Why the model selects command IDs
 
@@ -226,9 +232,13 @@ inject shell text into the list. A missing model leaves the local list
 available. An access refusal blocks launch. Scripts still run project code,
 so each row shows the command before the user starts it.
 
-Run uses `useRunInTerminal` with the module as the working directory. The
-terminal owns the process and its output. Each row links to its latest tab
-while that tab exists.
+### Why Run checks the project again
+
+Saved commands can become stale or be edited outside the app. Run uses the
+runtime files API to find the same module, entry and command and passes only
+the fresh candidate to `useRunInTerminal`. The terminal owns the process and
+its output. Session storage keeps the latest tab ID for each command. The
+link appears only while that tab exists in the module directory.
 
 ## Tracker
 

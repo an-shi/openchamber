@@ -3,6 +3,7 @@ import { captureRuntimeInstance } from '@/lib/runtime-switch';
 import { requestSmallModel } from '@/lib/smallModelRequest';
 import { useConfigStore } from '@/stores/useConfigStore';
 import type { ProjectCommand, ProjectScan } from './discovery';
+import { clearAnalysis, saveAnalysis, type ProjectRunScope } from './savedAnalysis';
 
 const system = [
   'Identify the project stacks and runnable entry points from the supplied build tools, file names and script names.',
@@ -38,9 +39,10 @@ function selectCommands(scan: ProjectScan, text: string) {
   return { ...scan, types: [data.type], commands };
 }
 
-export async function analyzeCommands(scan: ProjectScan, directory: string, signal: AbortSignal) {
+export async function analyzeCommands(scan: ProjectScan, { directory, key }: ProjectRunScope, signal: AbortSignal) {
   signal.throwIfAborted();
-  if (!scan.commands.length) return { ...scan, local: false };
+  if (!scan.commands.length) return saveAnalysis(key, { ...scan, local: false });
+  const current = captureRuntimeInstance();
   const { currentProviderId, currentModelId } = useConfigStore.getState();
   const prompt = JSON.stringify({
     tools: scan.types,
@@ -50,7 +52,7 @@ export async function analyzeCommands(scan: ProjectScan, directory: string, sign
   });
   const response = await requestSmallModel({
     directory,
-    isCurrentVisit: captureRuntimeInstance(),
+    isCurrentVisit: current,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -61,15 +63,14 @@ export async function analyzeCommands(scan: ProjectScan, directory: string, sign
     signal,
   }, { notifyOnError: false }).catch(() => null);
   signal.throwIfAborted();
-  if (response?.status === 401 || response?.status === 403) throw new Error('Project access denied');
-  if (response?.ok) {
-    try {
-      const { text } = responseSchema.parse(await response.json());
-      signal.throwIfAborted();
-      return { ...selectCommands(scan, text), local: false };
-    } catch {
-      signal.throwIfAborted();
-    }
+  if (response?.status === 401 || response?.status === 403) {
+    if (current()) clearAnalysis(key);
+    throw new Error('Project access denied');
   }
-  return { ...scan, local: true };
+  const selected = response?.ok
+    ? await response.json().then((body) => selectCommands(scan, responseSchema.parse(body).text)).catch(() => undefined)
+    : undefined;
+  signal.throwIfAborted();
+  if (!current()) throw new Error('Runtime changed');
+  return saveAnalysis(key, { ...(selected ?? scan), local: !selected });
 }

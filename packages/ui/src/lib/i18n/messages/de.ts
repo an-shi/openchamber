@@ -3724,6 +3724,7 @@ export const dict = {
   'projectRun.partial': 'Nur ein Teil des Projekts konnte durchsucht werden.',
   'projectRun.empty': 'Keine ausführbaren Befehle gefunden.',
   'projectRun.failed': 'Projektanalyse fehlgeschlagen. Prüfe den Ordnerzugriff und versuche es erneut.',
+  'projectRun.commandMissing': 'Dieser Befehl wurde nicht gefunden. Analysiere das Projekt erneut, um die Liste zu aktualisieren.',
   'projectRun.logs': 'Ausgabe für {name} anzeigen',
   'projectRun.noProject': 'Öffne ein Projekt, um seine Startbefehle zu finden.',
   'contextRail.surface.terminal.description': 'Terminal-Kontext',

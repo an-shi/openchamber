@@ -1669,6 +1669,7 @@ export const dict: Record<I18nKey, string> = {
   'projectRun.partial': '僅掃描了部分專案檔案。',
   'projectRun.empty': '找不到可執行的指令。',
   'projectRun.failed': '分析失敗，請檢查資料夾存取權限後重試。',
+  'projectRun.commandMissing': '找不到這個指令。請重新分析專案以更新指令清單。',
   'projectRun.logs': '查看 {name} 的執行紀錄',
   'projectRun.noProject': '開啟專案後即可分析執行指令。',
   'contextRail.surface.terminal.description': '內建終端機',

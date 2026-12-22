@@ -31,7 +31,16 @@ const entryPattern = [
 ].join('|');
 const manifests = new Set(['package.json', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'go.mod', 'pyproject.toml']);
 const maxFolders = 20;
-const maxCommands = 120;
+export const maxCommands = 120;
+
+export const isProjectPath = (path: string) => /^[\p{L}\p{N}_.@ /-]+$/u.test(path)
+  && path.split('/').every((part) => part && !part.startsWith('.') && part.trim() === part);
+
+export const commandKey = (item: ProjectCommand) => item.folder + '\n' + item.command;
+
+export function findProjectCommand(scan: ProjectScan, saved: ProjectCommand) {
+  return scan.commands.find((item) => item.folder === saved.folder && item.command === saved.command && item.entry === saved.entry);
+}
 
 function scriptKind(name: string): ProjectCommand['kind'] {
   if (/^(start|dev|develop|serve|preview|watch|run)($|[:_-])/i.test(name)) return 'start';
@@ -74,7 +83,7 @@ async function findModules(files: ScanFiles, root: string, signal: AbortSignal) 
   if (search?.status === 'ok') {
     for (const match of search.matches) {
       const path = match.relativePath.replace(/\\/g, '/');
-      if (!/^[\p{L}\p{N}_.@ /-]+$/u.test(path) || path.split('/').some((part) => !part || part.startsWith('.') || part.trim() !== part)) continue;
+      if (!isProjectPath(path)) continue;
       if (/(^|\/)(node_modules|vendor|dist|target|build|venv|__pycache__|src\/test)\//.test(path)) continue;
       const name = path.slice(path.lastIndexOf('/') + 1);
       if (manifests.has(name)) {

@@ -1,10 +1,11 @@
 import { afterEach, expect, test } from 'bun:test';
 import { analyzeCommands } from './analysis';
 import type { ProjectScan } from './discovery';
+import { projectRunScope, readAnalysis } from './savedAnalysis';
 
 const originalFetch = globalThis.fetch;
 const signal = new AbortController().signal;
-const directory = '/demo';
+const project = projectRunScope('local', { id: 'demo', path: '/demo' }, '/demo', []);
 const scan: ProjectScan = {
   types: ['Node.js', 'Go'],
   commands: [
@@ -27,11 +28,12 @@ test('AI ranks real entries by ID, cannot supply shell text, and leaves other mo
     request = String(init?.body);
     return Response.json({ text: '```json\n' + JSON.stringify(selection) + '\n```' });
   }, originalFetch);
-  const result = await analyzeCommands(scan, directory, signal);
+  const result = await analyzeCommands(scan, project, signal);
   expect(url.endsWith('/api/small-model/generate')).toBe(true);
   expect(request).toContain('sandbox');
   expect(request).not.toContain('pnpm run sandbox');
   expect(result.local).toBe(false);
+  expect(readAnalysis(project.key)).toEqual(result);
   expect(result.types).toEqual(['Node.js + Go']);
   expect(result.commands.map(({ kind, command }) => [kind, command])).toEqual([
     ['start', 'pnpm run sandbox'], ['test', 'pnpm run test'], ['start', 'go run .'],
@@ -46,17 +48,22 @@ test('unavailable, malformed or unrelated model responses fall back to the local
     Response.json({ text: JSON.stringify({ type: 'App', start: ['made up command'], test: [], build: [], other: [] }) }),
   ]) {
     globalThis.fetch = Object.assign(async () => response, originalFetch);
-    expect(await analyzeCommands(scan, directory, signal)).toEqual({ ...scan, local: true });
+    expect(await analyzeCommands(scan, project, signal)).toEqual({ ...scan, local: true });
   }
 });
 
 test('a refusal or cancellation cannot be mistaken for an offline model', async () => {
+  globalThis.fetch = Object.assign(async () => Response.json({}, { status: 503 }), originalFetch);
+  await analyzeCommands(scan, project, signal);
+  expect(readAnalysis(project.key)?.commands).toEqual(scan.commands);
   globalThis.fetch = Object.assign(async () => Response.json({}, { status: 403 }), originalFetch);
-  await expect(analyzeCommands(scan, directory, signal)).rejects.toThrow('access denied');
+  await expect(analyzeCommands(scan, project, signal)).rejects.toThrow('access denied');
+  expect(readAnalysis(project.key)).toBeUndefined();
   const controller = new AbortController();
   globalThis.fetch = Object.assign(async () => {
     controller.abort();
     return Response.json({});
   }, originalFetch);
-  await expect(analyzeCommands(scan, directory, controller.signal)).rejects.toThrow();
+  await expect(analyzeCommands(scan, project, controller.signal)).rejects.toThrow();
+  expect(readAnalysis(project.key)).toBeUndefined();
 });

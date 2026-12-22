@@ -1646,6 +1646,7 @@ export const dict: Record<I18nKey, string> = {
   'projectRun.partial': 'プロジェクトの一部のみをスキャンしました。',
   'projectRun.empty': '実行可能なコマンドが見つかりません。',
   'projectRun.failed': '解析できませんでした。フォルダーのアクセス権を確認して再試行してください。',
+  'projectRun.commandMissing': 'このコマンドが見つかりません。プロジェクトを再分析して一覧を更新してください。',
   'projectRun.logs': '{name} の出力を表示',
   'projectRun.noProject': 'プロジェクトを開くと実行コマンドを検索できます。',
   'contextRail.surface.terminal.description': '内蔵ターミナル',

@@ -1,0 +1,79 @@
+import { z } from 'zod';
+import { normalizePath } from '@/lib/pathNormalization';
+import type { ProjectRef } from '@/lib/projectContextApi';
+import { checkoutHoldsDirectory, checkoutHoldsSubfolder, findWorktreeHoldingDirectory } from '@/lib/worktrees/worktreePaths';
+import { getSafeSessionStorage, getSafeStorage } from '@/stores/utils/safeStorage';
+import type { WorktreeMetadata } from '@/types/worktree';
+import { commandKey, isProjectPath, maxCommands } from './discovery';
+
+const analysis = z.object({
+  types: z.array(z.string().max(120)).max(16),
+  local: z.boolean(),
+  partial: z.boolean(),
+  commands: z.array(z.object({
+    kind: z.enum(['start', 'test', 'build', 'other']),
+    folder: z.string().refine((path) => !path || isProjectPath(path)),
+    entry: z.string().min(1),
+    command: z.string().min(1),
+  })).max(maxCommands),
+});
+export type Analysis = z.infer<typeof analysis>;
+export type ProjectRunScope = { key: string; directory: string };
+
+export function projectRunScope(runtime: string, owner: ProjectRef, active: string, trees: Iterable<WorktreeMetadata>): ProjectRunScope {
+  const root = normalizePath(owner.path) ?? owner.path;
+  const path = normalizePath(active) ?? active;
+  const tree = normalizePath(findWorktreeHoldingDirectory(trees, path)?.path);
+  const nestedTree = tree && checkoutHoldsSubfolder(root, tree);
+  const directory = !nestedTree && checkoutHoldsDirectory(root, path) ? root : path;
+  return { directory, key: 'oc.project-run.v1.' + JSON.stringify([runtime, owner.id, root, directory]) };
+}
+
+export function readAnalysis(key: string): Analysis | undefined {
+  const raw = getSafeStorage().getItem(key);
+  if (!raw) return;
+  try {
+    return analysis.safeParse(JSON.parse(raw)).data;
+  } catch {
+    return undefined;
+  }
+}
+
+export function saveAnalysis(key: string, next: Analysis) {
+  const previous = next.partial ? readAnalysis(key) : undefined;
+  let result = next;
+  if (previous) {
+    const seen = new Set(next.commands.map(commandKey));
+    const retained = previous.commands.filter((item) => !seen.has(commandKey(item)));
+    result = {
+      ...next,
+      types: next.types.length ? next.types : previous.types,
+      commands: [...next.commands, ...retained].slice(0, maxCommands),
+    };
+  }
+  getSafeStorage().setItem(key, JSON.stringify(result));
+  return result;
+}
+
+export function clearAnalysis(key: string) {
+  getSafeStorage().removeItem(key);
+  getSafeSessionStorage().removeItem(key);
+}
+
+const logTabs = z.record(z.string(), z.string());
+
+export function readLogTabs(key: string): Record<string, string> {
+  try {
+    return logTabs.safeParse(JSON.parse(getSafeSessionStorage().getItem(key) ?? '{}')).data ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveLogTab(key: string, result: Analysis, command: string, tabId: string) {
+  const current = new Set(result.commands.map(commandKey));
+  const tabs = Object.fromEntries(Object.entries(readLogTabs(key)).filter(([id]) => current.has(id)));
+  tabs[command] = tabId;
+  getSafeSessionStorage().setItem(key, JSON.stringify(tabs));
+  return tabs;
+}

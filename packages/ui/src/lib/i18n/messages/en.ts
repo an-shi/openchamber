@@ -1649,6 +1649,7 @@ export const dict = {
   'projectRun.partial': 'Only part of the project could be scanned.',
   'projectRun.empty': 'No runnable commands found.',
   'projectRun.failed': 'Could not analyze the project. Check folder access and try again.',
+  'projectRun.commandMissing': 'This command was not found. Analyze the project again to update the list.',
   'projectRun.logs': 'View output for {name}',
   'projectRun.noProject': 'Open a project to find its run commands.',
   'contextRail.surface.terminal.description': 'Built-in terminal',

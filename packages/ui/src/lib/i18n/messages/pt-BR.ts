@@ -1640,6 +1640,7 @@ export const dict: Record<I18nKey, string> = {
   'projectRun.partial': 'Só foi possível examinar parte do projeto.',
   'projectRun.empty': 'Nenhum comando executável encontrado.',
   'projectRun.failed': 'Não foi possível analisar o projeto. Verifique o acesso à pasta e tente novamente.',
+  'projectRun.commandMissing': 'Comando não encontrado. Analise o projeto novamente para atualizar a lista.',
   'projectRun.logs': 'Ver a saída de {name}',
   'projectRun.noProject': 'Abra um projeto para encontrar os comandos de execução.',
   "contextRail.surface.terminal.description": "Terminal integrado",

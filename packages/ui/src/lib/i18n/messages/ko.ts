@@ -1650,6 +1650,7 @@ export const dict: Record<I18nKey, string> = {
   'projectRun.partial': '프로젝트의 일부만 스캔했습니다.',
   'projectRun.empty': '실행할 수 있는 명령어가 없습니다.',
   'projectRun.failed': '프로젝트를 분석하지 못했습니다. 폴더 접근 권한을 확인하고 다시 시도하세요.',
+  'projectRun.commandMissing': '이 명령을 찾을 수 없습니다. 프로젝트를 다시 분석하여 목록을 갱신하세요.',
   'projectRun.logs': '{name} 출력 보기',
   'projectRun.noProject': '프로젝트를 열면 실행 명령을 찾을 수 있습니다.',
   'contextRail.surface.terminal.description': '내장 터미널',

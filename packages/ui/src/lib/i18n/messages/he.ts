@@ -1530,6 +1530,7 @@ export const dict = {
   'projectRun.partial': 'רק חלק מהפרויקט נסרק.',
   'projectRun.empty': 'לא נמצאו פקודות להרצה.',
   'projectRun.failed': 'ניתוח הפרויקט נכשל. יש לבדוק את הרשאות הגישה לתיקייה ולנסות שוב.',
+  'projectRun.commandMissing': 'הפקודה לא נמצאה. יש לנתח שוב את הפרויקט כדי לעדכן את הרשימה.',
   'projectRun.logs': 'הצגת הפלט של {name}',
   'projectRun.noProject': 'יש לפתוח פרויקט כדי למצוא את פקודות ההרצה שלו.',
   'contextRail.surface.terminal.description': 'מסוף מובנה',

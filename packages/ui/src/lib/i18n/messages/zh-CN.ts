@@ -1650,6 +1650,7 @@ export const dict: Record<I18nKey, string> = {
   'projectRun.partial': '仅扫描了部分项目文件。',
   'projectRun.empty': '未找到可运行的命令。',
   'projectRun.failed': '分析失败，请检查目录访问权限后重试。',
+  'projectRun.commandMissing': '未找到这条命令。请重新分析项目，更新命令列表。',
   'projectRun.logs': '查看 {name} 的运行日志',
   'projectRun.noProject': '打开项目后即可分析运行命令。',
   'contextRail.surface.terminal.description': '内置终端',

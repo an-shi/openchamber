@@ -1645,6 +1645,7 @@ export const dict: LocaleDictionary = {
   'projectRun.partial': 'Slechts een deel van het project kon worden gescand.',
   'projectRun.empty': 'Geen uitvoerbare opdrachten gevonden.',
   'projectRun.failed': 'Projectanalyse mislukt. Controleer de toegang tot de map en probeer het opnieuw.',
+  'projectRun.commandMissing': 'Deze opdracht is niet gevonden. Analyseer het project opnieuw om de lijst bij te werken.',
   'projectRun.logs': 'Uitvoer van {name} bekijken',
   'projectRun.noProject': 'Open een project om de startopdrachten te vinden.',
   'contextRail.surface.terminal.description': 'Ingebouwde terminal',

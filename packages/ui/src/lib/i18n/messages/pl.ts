@@ -2028,6 +2028,7 @@ export const dict: Record<I18nKey, string> = {
   'projectRun.partial': 'Udało się przeskanować tylko część projektu.',
   'projectRun.empty': 'Nie znaleziono poleceń do uruchomienia.',
   'projectRun.failed': 'Nie udało się przeanalizować projektu. Sprawdź dostęp do folderu i spróbuj ponownie.',
+  'projectRun.commandMissing': 'Nie znaleziono tego polecenia. Przeanalizuj projekt ponownie, aby odświeżyć listę.',
   'projectRun.logs': 'Pokaż wynik polecenia {name}',
   'projectRun.noProject': 'Otwórz projekt, aby znaleźć polecenia uruchamiania.',
   'contextRail.surface.terminal.description': 'Wbudowany terminal',

@@ -1468,6 +1468,7 @@ export const dict: LocaleDictionary = {
   'projectRun.partial': 'Seule une partie du projet a pu être parcourue.',
   'projectRun.empty': 'Aucune commande exécutable trouvée.',
   'projectRun.failed': 'Impossible d\'analyser le projet. Vérifiez l\'accès au dossier et réessayez.',
+  'projectRun.commandMissing': 'Commande introuvable. Analysez à nouveau le projet pour actualiser la liste.',
   'projectRun.logs': 'Voir la sortie de {name}',
   'projectRun.noProject': 'Ouvrez un projet pour trouver ses commandes d’exécution.',
   'contextRail.surface.terminal.description': 'Terminal intégré',

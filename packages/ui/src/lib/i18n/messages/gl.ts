@@ -1641,6 +1641,7 @@ export const dict: LocaleDictionary = {
   'projectRun.partial': 'Só se puido explorar parte do proxecto.',
   'projectRun.empty': 'Non se atoparon ordes executables.',
   'projectRun.failed': 'Non se puido analizar o proxecto. Comproba o acceso ao cartafol e téntao de novo.',
+  'projectRun.commandMissing': 'Non se atopou esta orde. Analiza de novo o proxecto para actualizar a lista.',
   'projectRun.logs': 'Ver a saída de {name}',
   'projectRun.noProject': 'Abre un proxecto para atopar os seus comandos de execución.',
   "contextRail.surface.terminal.description": "Terminal integrado",

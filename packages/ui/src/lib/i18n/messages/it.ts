@@ -3718,6 +3718,7 @@ export const dict = {
   'projectRun.partial': 'È stato possibile esaminare solo parte del progetto.',
   'projectRun.empty': 'Nessun comando eseguibile trovato.',
   'projectRun.failed': 'Impossibile analizzare il progetto. Verifica l\'accesso alla cartella e riprova.',
+  'projectRun.commandMissing': 'Comando non trovato. Analizza di nuovo il progetto per aggiornare l’elenco.',
   'projectRun.logs': 'Mostra l’output di {name}',
   'projectRun.noProject': 'Apri un progetto per trovare i comandi di esecuzione.',
   'contextRail.surface.terminal.description': "Terminale integrato",
