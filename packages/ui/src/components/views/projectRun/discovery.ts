@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isFileMissingError } from '@/lib/api/files-errors';
 import type { FilesAPI } from '@/lib/api/types';
 import { normalizePath } from '@/lib/pathNormalization';
 
@@ -9,18 +10,25 @@ export type ProjectCommand = {
   entry: string;
   command: string;
   kind: 'start' | 'test' | 'build' | 'other';
+  packageScript?: boolean;
 };
 
 export type ProjectScan = {
   types: string[];
   commands: ProjectCommand[];
   partial: boolean;
+  skippedWrappers?: string[];
 };
+
+export type ScanEvent = { file: string; skipped?: string };
 
 const packageSchema = z.object({
   packageManager: z.string().optional(),
   scripts: z.record(z.string(), z.string()).optional(),
+  dependencies: z.record(z.string(), z.unknown()).optional(),
+  devDependencies: z.record(z.string(), z.unknown()).optional(),
 });
+const frameworks = { '@angular/core': 'Angular', next: 'Next.js', nuxt: 'Nuxt', react: 'React', vue: 'Vue', svelte: 'Svelte', '@nestjs/core': 'NestJS' };
 
 const javaMain = /\bstatic\s+void\s+main\s*\(/;
 const goMain = /^func\s+main\s*\(/;
@@ -38,8 +46,27 @@ export const isProjectPath = (path: string) => /^[\p{L}\p{N}_.@ /-]+$/u.test(pat
 
 export const commandKey = (item: ProjectCommand) => item.folder + '\n' + item.command;
 
+export function systemRunner(item: ProjectCommand): ProjectCommand | undefined {
+  const launcher = /^(?:\.{1,2}[/\\])+(mvnw(?:\.cmd)?|gradlew(?:\.bat)?) /.exec(item.command);
+  if (!launcher) return;
+  const tool = launcher[1].startsWith('mvnw') ? 'mvn' : 'gradle';
+  return { ...item, command: tool + ' ' + item.command.slice(launcher[0].length) };
+}
+
+export function pythonModule(item: ProjectCommand): ProjectCommand | undefined {
+  if (!item.packageScript) return;
+  const match = /^(python3?) ((?:[a-zA-Z_]\w*\/)+[a-zA-Z_]\w*)\.py$/.exec(item.command);
+  if (!match) return;
+  return { ...item, command: match[1] + ' -m ' + match[2].replaceAll('/', '.') };
+}
+
 export function findProjectCommand(scan: ProjectScan, saved: ProjectCommand) {
-  return scan.commands.find((item) => item.folder === saved.folder && item.command === saved.command && item.entry === saved.entry);
+  for (const item of scan.commands) {
+    if (item.folder !== saved.folder || item.entry !== saved.entry) continue;
+    if (item.command === saved.command) return item;
+    const alternative = systemRunner(item) ?? pythonModule(item);
+    if (alternative?.command === saved.command) return alternative;
+  }
 }
 
 function scriptKind(name: string): ProjectCommand['kind'] {
@@ -89,6 +116,7 @@ async function findModules(files: ScanFiles, root: string, signal: AbortSignal) 
       if (manifests.has(name)) {
         folders.add(path.slice(0, Math.max(0, path.lastIndexOf('/'))));
       } else if (name.endsWith('.java')) {
+        if (/^\s*(?:\/\/|\/\*|\*)/.test(match.text)) continue;
         if (match.text.includes('@SpringBootApplication')) springEntries.add(path);
         if (javaMain.test(match.text)) entries.add(path);
       } else if (name.endsWith('.go') && !name.endsWith('_test.go') && goMain.test(match.text)) {
@@ -103,7 +131,7 @@ async function findModules(files: ScanFiles, root: string, signal: AbortSignal) 
   return { roots, entries, springEntries, partial };
 }
 
-export async function discoverProject(files: ScanFiles, directory: string, signal: AbortSignal): Promise<ProjectScan> {
+export async function discoverProject(files: ScanFiles, directory: string, signal: AbortSignal, report?: (event: ScanEvent) => void): Promise<ProjectScan> {
   const root = normalizePath(directory);
   if (!root) throw new Error('Missing project directory');
   signal.throwIfAborted();
@@ -115,7 +143,10 @@ export async function discoverProject(files: ScanFiles, directory: string, signa
   const deepestFirst = [...modules.roots].reverse();
   let partial = modules.partial;
   let manager = 'npm';
-  const rootNames = new Set<string>();
+  const mavenScript = windows ? 'mvnw.cmd' : 'mvnw';
+  const gradleScript = windows ? 'gradlew.bat' : 'gradlew';
+  const wrappers: { script: string; folder: string; ready: boolean }[] = [];
+  const skippedWrappers: string[] = [];
   for (const folder of modules.roots.slice(0, maxFolders)) {
     signal.throwIfAborted();
     const cwd = commandDirectory(root, folder);
@@ -129,14 +160,14 @@ export async function discoverProject(files: ScanFiles, directory: string, signa
     }
     signal.throwIfAborted();
     const names = new Set(listing.entries.filter((e) => !e.isDirectory).map((e) => e.name));
-    if (!folder) {
-      for (const name of names) rootNames.add(name);
-      manager = packageManager(names, undefined, manager);
-    }
+    if (!folder) manager = packageManager(names, undefined, manager);
+    const relative = (name: string) => folder ? folder + '/' + name : name;
     const add = (kind: ProjectCommand['kind'], entry: string, command: string) => {
       if (commands.some((item) => item.folder === folder && item.command === command)) return;
       if (commands.length === maxCommands) { partial = true; return; }
-      commands.push({ folder, entry, command, kind });
+      const item: ProjectCommand = { folder, entry, command, kind };
+      commands.push(item);
+      return item;
     };
     const read = async (name: string) => {
       signal.throwIfAborted();
@@ -145,8 +176,41 @@ export async function discoverProject(files: ScanFiles, directory: string, signa
       const stat = await files.statFile?.(path, { directory: root, fresh: true });
       if (stat && (!stat.isFile || stat.size > 256 * 1024)) throw new Error('Invalid project manifest');
       signal.throwIfAborted();
-      return (await files.readFile(path, { directory: root, fresh: true })).content;
+      const { content } = await files.readFile(path, { directory: root, fresh: true });
+      signal.throwIfAborted();
+      report?.({ file: relative(name) });
+      return content;
     };
+    for (const script of [mavenScript, gradleScript]) {
+      if (!names.has(script)) continue;
+      const maven = script === mavenScript;
+      const base = maven ? '.mvn/wrapper/maven-wrapper' : 'gradle/wrapper/gradle-wrapper';
+      let required = base + '.properties';
+      const verify = async () => {
+        const properties = await read(required);
+        if (!/^[ \t]*distributionUrl[ \t]*[=:][ \t]*[^\s#!]/m.test(properties)) return false;
+        required = script;
+        const launcher = await read(script);
+        if (!launcher.trim()) return false;
+        if (maven && (!launcher.includes('MavenWrapperMain') || /DownloadFile|Invoke-WebRequest|wget|curl/i.test(launcher))) return true;
+        required = base + '.jar';
+        const jar = await files.statFile?.(commandDirectory(cwd, required), { directory: root, fresh: true });
+        return jar?.isFile && jar.size > 0;
+      };
+      const usable = await verify().catch((error) => {
+        if (!isFileMissingError(error)) {
+          partial = true;
+          wrappers.unshift({ script, folder, ready: false });
+        }
+        return false;
+      });
+      signal.throwIfAborted();
+      if (usable) wrappers.unshift({ script, folder, ready: true });
+      else {
+        skippedWrappers.push(relative(required));
+        report?.({ file: relative(script), skipped: relative(required) });
+      }
+    }
     const localEntries = [...modules.entries].filter((path) =>
       deepestFirst.find((base) => !base || path.startsWith(base + '/')) === folder
     ).map((path) => folder ? path.slice(folder.length + 1) : path);
@@ -155,6 +219,9 @@ export async function discoverProject(files: ScanFiles, directory: string, signa
       types.add('Node.js');
       try {
         const pkg = packageSchema.parse(JSON.parse(await read('package.json')));
+        for (const [name, type] of Object.entries(frameworks)) {
+          if (pkg.dependencies?.[name] || pkg.devDependencies?.[name]) types.add(type);
+        }
         const runner = packageManager(names, pkg.packageManager, manager);
         if (!folder) manager = runner;
         for (const [name, value] of Object.entries(pkg.scripts ?? {})) {
@@ -174,17 +241,20 @@ export async function discoverProject(files: ScanFiles, directory: string, signa
     const maven = names.has('pom.xml');
     const gradle = names.has('build.gradle') || names.has('build.gradle.kts');
     const javaEntries = localEntries.filter((path) => path.endsWith('.java'));
-    if (maven || gradle || javaEntries.length) {
-      const wrapper = maven ? (windows ? 'mvnw.cmd' : 'mvnw') : (windows ? 'gradlew.bat' : 'gradlew');
-      const runner = names.has(wrapper) ? (windows ? '.\\' : './') + wrapper
-        : rootNames.has(wrapper) ? (windows ? '..\\' : '../').repeat(folder.split('/').length) + wrapper
-        : maven ? 'mvn' : 'gradle';
+    const wrapper = maven ? mavenScript : gradle ? gradleScript : undefined;
+    const nearest = wrappers.find((item) => item.script === wrapper
+      && (!item.folder || item.folder === folder || folder.startsWith(item.folder + '/')));
+    if ((wrapper || javaEntries.length) && nearest?.ready !== false) {
+      const base = nearest?.folder;
+      const runner = base === undefined ? (maven ? 'mvn' : 'gradle')
+        : base === folder ? (windows ? '.\\' : './') + wrapper
+        : (windows ? '..\\' : '../').repeat(folder.slice(base ? base.length + 1 : 0).split('/').length) + wrapper;
       const buildFile = maven ? 'pom.xml' : names.has('build.gradle.kts') ? 'build.gradle.kts' : 'build.gradle';
       types.add('Java');
       if (maven || gradle) types.add(maven ? 'Maven' : 'Gradle');
       const config = maven || gradle ? await read(buildFile).catch(() => { partial = true; return ''; }) : '';
       const isSpringEntry = (path: string) => modules.springEntries.has(folder ? folder + '/' + path : path);
-      const spring = /spring-boot|org\.springframework\.boot/.test(config) || javaEntries.some(isSpringEntry);
+      const spring = /spring-boot|org\.springframework\.boot/.test(config.replace(/<!--[\s\S]*?-->/g, '')) || javaEntries.some(isSpringEntry);
       if (spring) types.add('Spring Boot');
       for (const path of javaEntries) {
         const entry = path.split('/').pop() ?? path;
@@ -200,7 +270,7 @@ export async function discoverProject(files: ScanFiles, directory: string, signa
         if (gradle && !maven && (spring || /\bapplication\b/.test(config))) {
           add('start', buildFile, runner + (spring ? ' bootRun' : ' run'));
         }
-        if (maven && spring && !javaEntries.length && !/<packaging>pom<\/packaging>/.test(config)) add('start', buildFile, runner + ' spring-boot:run');
+        if (maven && spring && !javaEntries.length && !/<packaging>\s*pom\s*<\/packaging>/.test(config)) add('start', buildFile, runner + ' spring-boot:run');
         add('test', buildFile, runner + ' test');
         add('build', buildFile, runner + (maven ? ' package' : ' build'));
       }
@@ -216,9 +286,22 @@ export async function discoverProject(files: ScanFiles, directory: string, signa
           add('start', name, `${python} -c "from ${module} import ${callable}; raise SystemExit(${callable}())"`);
         }
       }
+      const packages = new Map<string, boolean>();
       for (const path of scripts) {
         if (/^[\w][\w./-]*$/.test(path) && !/(^|\/)(test_|setup\.py|tests\/)/.test(path)) {
-          add('start', path, python + ' ' + path + (path === 'manage.py' ? ' runserver' : ''));
+          const item = add('start', path, python + ' ' + path + (path === 'manage.py' ? ' runserver' : ''));
+          if (!item || !path.includes('/') || !files.statFile) continue;
+          let parent = cwd;
+          for (const segment of path.split('/').slice(0, -1)) {
+            parent = commandDirectory(parent, segment);
+            if (!packages.has(parent)) {
+              const init = await files.statFile(parent + '/__init__.py', { directory: root, fresh: true }).catch(() => null);
+              signal.throwIfAborted();
+              packages.set(parent, !!init?.isFile);
+            }
+            item.packageScript = packages.get(parent);
+            if (!item.packageScript) break;
+          }
         }
       }
       if (names.has('pyproject.toml') || names.has('setup.py')) add('build', 'Python', python + ' -m build');
@@ -243,5 +326,5 @@ export async function discoverProject(files: ScanFiles, directory: string, signa
     }
   }
   signal.throwIfAborted();
-  return { types: [...types], commands, partial };
+  return { types: [...types], commands, partial, skippedWrappers };
 }

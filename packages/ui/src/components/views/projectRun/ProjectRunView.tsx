@@ -17,7 +17,9 @@ import { useTerminalStore } from '@/stores/useTerminalStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { analyzeCommands } from './analysis';
+import { ProjectRunActivity, type RunActivity } from './ProjectRunActivity';
 import { commandDirectory, commandKey, discoverProject, findProjectCommand, type ProjectCommand } from './discovery';
+import { commandEvidence, repairCommand } from './repair';
 import { projectRunScope, readAnalysis, readLogTabs, saveLogTab, type ProjectRunScope } from './savedAnalysis';
 
 type Props = { directory: string; panelDirectory: string };
@@ -37,31 +39,53 @@ export function ProjectRunView(props: Props) {
 function ProjectRunner({ project, panelDirectory }: { project: ProjectRunScope; panelDirectory: string }) {
   const { directory, key: storageKey } = project;
   const { t } = useI18n();
-  const { files } = useRuntimeAPIs();
+  const { files, terminal } = useRuntimeAPIs();
   const { run, starting } = useRunInTerminal();
   const [result, setResult] = React.useState(() => readAnalysis(storageKey));
-  const [status, setStatus] = React.useState<'idle' | 'analyzing' | 'failed'>('idle');
+  const [activity, setActivity] = React.useState<RunActivity>();
   const [checking, setChecking] = React.useState<string>();
   const [logs, setLogs] = React.useState(() => readLogTabs(storageKey));
+  const directoryLabel = React.useRef<HTMLDivElement>(null);
   const scope = useQueueActionScope(directory);
   const [current] = React.useState(() => captureRuntimeInstance());
 
-  const analyze = async () => {
+  const analyzing = activity?.phase === 'scanning' || activity?.phase === 'analyzing' || activity?.phase === 'diagnosing';
+  const busy = analyzing || starting || !!checking;
+
+  const analyze = async (failed?: ProjectCommand) => {
     const signal = scope.current;
-    if (!signal || signal.aborted || !current() || status === 'analyzing') return;
-    setStatus('analyzing');
-    try {
-      const scan = await discoverProject(files, directory, signal);
-      if (!current()) return;
-      const next = await analyzeCommands(scan, project, signal);
+    if (!signal || signal.aborted || !current() || busy) return;
+    directoryLabel.current?.scrollIntoView({ block: 'nearest' });
+    let progress: RunActivity = { phase: 'scanning', files: [], failed };
+    const update = (change: Partial<RunActivity>) => {
       if (signal.aborted || !current()) return;
-      setResult(next);
-      setStatus('idle');
+      progress = { ...progress, ...change };
+      setActivity(progress);
+    };
+    setActivity(progress);
+    try {
+      const [scan, evidence] = await Promise.all([
+        discoverProject(files, directory, signal, (file) => update({ files: [...progress.files, file] })),
+        failed && commandEvidence(terminal, commandDirectory(directory, failed.folder), logs[commandKey(failed)], signal),
+      ]);
+      if (signal.aborted || !current()) return;
+      update({ phase: failed ? 'diagnosing' : 'analyzing', count: scan.commands.length, types: scan.types, evidence });
+      if (failed && evidence) {
+        const outcome = await repairCommand(scan, project, signal, failed, evidence);
+        if (signal.aborted || !current()) return;
+        if (outcome.result) setResult(outcome.result);
+        update({ phase: outcome.category, summary: outcome.advice, replacement: outcome.replacement });
+      } else {
+        const next = await analyzeCommands(scan, project, signal, (summary) => update({ summary }));
+        if (signal.aborted || !current()) return;
+        setResult(next);
+        update({ phase: 'analyzed', count: next.commands.length });
+      }
     } catch {
       if (current() && !signal.aborted) {
         setResult(readAnalysis(storageKey));
         setLogs(readLogTabs(storageKey));
-        setStatus('failed');
+        update({ phase: 'failed' });
       }
     }
   };
@@ -74,7 +98,7 @@ function ProjectRunner({ project, panelDirectory }: { project: ProjectRunScope; 
 
   const start = async (item: ProjectCommand, key: string) => {
     const signal = scope.current;
-    if (!result || !signal || signal.aborted || !current() || checking || status === 'analyzing') return;
+    if (!result || !signal || signal.aborted || !current() || busy) return;
     setChecking(key);
     const scan = await discoverProject(files, directory, signal).catch(() => null);
     if (signal.aborted || !current()) return;
@@ -92,25 +116,23 @@ function ProjectRunner({ project, panelDirectory }: { project: ProjectRunScope; 
     showTerminal(cwd, tabId);
   };
 
-  const analyzing = status === 'analyzing';
-  const busy = analyzing || starting || !!checking;
   return (
     <div className="flex h-full min-h-0 flex-col typography-ui-label">
       <ContextPanelHeaderToolbar>
         <div className="flex min-w-0 flex-1 items-center gap-2 ps-2">
           <span className="min-w-0 truncate font-medium">{t('contextPanel.mode.projectRun')}</span>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => void analyze()}>
-            {analyzing ? <Spinner className="size-4" /> : <Icon name="sparkling" className="size-4" />}
+            {analyzing && !activity.failed ? <Spinner className="size-4" /> : <Icon name="sparkling" className="size-4" />}
             {t('projectRun.analyze')}
           </Button>
         </div>
       </ContextPanelHeaderToolbar>
       <ScrollableOverlay outerClassName="min-h-0 flex-1" className="px-4 py-3" disableHorizontal>
-        <div dir="ltr" className="oc-ui-start-align truncate text-muted-foreground" title={directory}>{directory}</div>
-        <div role="status" aria-busy={analyzing} className="mt-2 space-y-1">
-          {status === 'failed' && <p className="text-[var(--status-error-text)]">{t('projectRun.failed')}</p>}
-          {!result && status !== 'failed' && <p className="text-muted-foreground">{t('contextRail.surface.projectRun.description')}</p>}
-          {result?.local && status === 'idle' && <p className="text-muted-foreground">{t('projectRun.local')}</p>}
+        <div ref={directoryLabel} dir="ltr" className="oc-ui-start-align truncate text-muted-foreground" title={directory}>{directory}</div>
+        {activity && <ProjectRunActivity activity={activity} working={analyzing} />}
+        <div role="status" className="mt-2 space-y-1">
+          {!result && !activity && <p className="text-muted-foreground">{t('contextRail.surface.projectRun.description')}</p>}
+          {result?.local && !analyzing && !activity?.failed && <p className="text-muted-foreground">{t('projectRun.local')}</p>}
           {result?.partial && <p className="text-[var(--status-warning-text)]">{t('projectRun.partial')}</p>}
           {result && <p dir="auto" className="oc-ui-start-align font-medium">{result.types.join(' · ')}</p>}
           {result && !result.commands.length && <p>{t('projectRun.empty')}</p>}
@@ -132,6 +154,10 @@ function ProjectRunner({ project, panelDirectory }: { project: ProjectRunScope; 
                       <code dir="ltr" className="oc-ui-start-align block break-all typography-meta text-muted-foreground">{item.command}</code>
                     </div>
                     {logs[key] && <LogButton cwd={cwd} tabId={logs[key]} name={commandLabel(item)} onClick={showTerminal} />}
+                    <Button size="xs" variant="ghost" disabled={busy} title={t('projectRun.repair')}
+                      aria-label={t('projectRun.repair') + ' · ' + commandLabel(item)} onClick={() => void analyze(item)}>
+                      {analyzing && activity.failed === item ? <Spinner className="size-4" /> : <Icon name="wrench" className="size-4" />}
+                    </Button>
                     <Button size="xs" variant="ghost" disabled={busy}
                       aria-label={t('projectActions.actions.runNamedAria', { name: commandLabel(item) })}
                       title={t('markdownRenderer.code.actions.runInTerminalTitle')} onClick={() => void start(item, key)}>

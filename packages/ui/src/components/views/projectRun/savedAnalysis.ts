@@ -4,7 +4,7 @@ import type { ProjectRef } from '@/lib/projectContextApi';
 import { checkoutHoldsDirectory, checkoutHoldsSubfolder, findWorktreeHoldingDirectory } from '@/lib/worktrees/worktreePaths';
 import { getSafeSessionStorage, getSafeStorage } from '@/stores/utils/safeStorage';
 import type { WorktreeMetadata } from '@/types/worktree';
-import { commandKey, isProjectPath, maxCommands } from './discovery';
+import { commandKey, findProjectCommand, isProjectPath, maxCommands, pythonModule, systemRunner, type ProjectCommand, type ProjectScan } from './discovery';
 
 const analysis = z.object({
   types: z.array(z.string().max(120)).max(16),
@@ -15,6 +15,7 @@ const analysis = z.object({
     folder: z.string().refine((path) => !path || isProjectPath(path)),
     entry: z.string().min(1),
     command: z.string().min(1),
+    repaired: z.literal(true).optional(),
   })).max(maxCommands),
 });
 export type Analysis = z.infer<typeof analysis>;
@@ -39,18 +40,53 @@ export function readAnalysis(key: string): Analysis | undefined {
   }
 }
 
+export function withRepairs(key: string, scan: ProjectScan): ProjectScan {
+  const fixed = readAnalysis(key)?.commands.filter((item) => item.repaired);
+  if (!fixed?.length) return scan;
+  const commands = scan.commands.map((item) => {
+    const preferred = fixed.find((saved) => saved.entry === item.entry && saved.folder === item.folder && saved.command === item.command);
+    if (preferred) return { ...item, repaired: true };
+    const alternative = systemRunner(item) ?? pythonModule(item);
+    if (!alternative || !fixed.some((saved) => saved.entry === item.entry && commandKey(saved) === commandKey(alternative))) return item;
+    return { ...alternative, repaired: true };
+  });
+  return { ...scan, commands };
+}
+
 export function saveAnalysis(key: string, next: Analysis) {
   const previous = next.partial ? readAnalysis(key) : undefined;
-  let result = next;
+  let result = analysis.parse(next);
   if (previous) {
     const seen = new Set(next.commands.map(commandKey));
-    const retained = previous.commands.filter((item) => !seen.has(commandKey(item)));
+    const retained = previous.commands.filter((item) => {
+      const fallback = systemRunner(item) ?? pythonModule(item);
+      return !seen.has(commandKey(item)) && !(fallback && seen.has(commandKey(fallback)));
+    });
     result = {
-      ...next,
+      ...result,
       types: next.types.length ? next.types : previous.types,
-      commands: [...next.commands, ...retained].slice(0, maxCommands),
+      commands: [...result.commands, ...retained].slice(0, maxCommands),
     };
   }
+  getSafeStorage().setItem(key, JSON.stringify(result));
+  return result;
+}
+
+export function saveRepair(key: string, scan: ProjectScan, failed: ProjectCommand, candidate: ProjectCommand) {
+  const latest = readAnalysis(key);
+  const fresh = findProjectCommand(scan, candidate);
+  const matches = (item: ProjectCommand) => commandKey(item) === commandKey(failed) && item.entry === failed.entry;
+  if (!latest?.commands.some(matches) || !fresh || fresh.folder !== failed.folder) return;
+  const switchWrapper = systemRunner(failed)?.command === fresh.command;
+  const commands = new Map<string, Analysis['commands'][number]>();
+  for (const item of latest.commands) {
+    const sibling = switchWrapper && item.folder === failed.folder && item.command.split(' ')[0] === failed.command.split(' ')[0]
+      ? systemRunner(item) : undefined;
+    const replacement = matches(item) ? fresh : sibling && findProjectCommand(scan, sibling);
+    const updated = replacement ? { ...replacement, kind: item.kind, repaired: true as const } : item;
+    commands.set(commandKey(updated), updated);
+  }
+  const result = analysis.parse({ ...latest, commands: [...commands.values()] });
   getSafeStorage().setItem(key, JSON.stringify(result));
   return result;
 }

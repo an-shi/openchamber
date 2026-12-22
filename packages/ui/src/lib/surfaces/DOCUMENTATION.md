@@ -224,6 +224,19 @@ Partial scans keep the new entries first and fill remaining slots with
 previously saved commands, up to the same 120-command limit. An explicit
 access refusal clears the saved list and its terminal links.
 
+The progress disclosure shows local file checks, unusable wrappers, detected
+tools and the model's short findings. The model request returns one result.
+Only the command list is saved. Reanalysis keeps a repaired launcher while
+the same module and entry still produce it as a valid alternative.
+
+### Why a launch script alone does not select a wrapper
+
+Repositories sometimes contain only the launcher. Check its distribution
+properties and any required JAR before preferring it over the system tool.
+Script-only Maven launchers and launchers that download the JAR can work
+without a checked-in JAR. A missing file rules out a launcher. A read failure
+leaves the affected module unresolved until the next scan.
+
 ### Why the model selects command IDs
 
 The model gets build tools, relative names and entry hints. It groups and
@@ -239,6 +252,21 @@ runtime files API to find the same module, entry and command and passes only
 the fresh candidate to `useRunInTerminal`. The terminal owns the process and
 its output. Session storage keeps the latest tab ID for each command. The
 link appears only while that tab exists in the module directory.
+
+### Why repair reads one terminal snapshot
+
+After a reload the terminal tab can exist before its scrollback is loaded.
+Repair reads the linked command session on demand and releases the subscription
+after the first snapshot, cancellation, error or timeout. Only recognized
+error labels and the exit code can leave the terminal with the project metadata.
+Neither raw output nor the model's advice goes into saved commands.
+
+Repair can select only a locally generated replacement for the same task.
+Switching away from a broken wrapper updates matching tasks in the same
+module. A Python module command requires a local `__init__.py` in every parent
+package. Otherwise an installed package with the same name could win module
+resolution. Source and environment problems yield advice. Repair never runs a
+command or edits a project file.
 
 ## Tracker
 
