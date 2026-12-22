@@ -11,6 +11,7 @@ type BuiltInContextSurfaceId =
   | 'pr'
   | 'walkthrough'
   | 'terminal'
+  | 'project-run'
   | 'notes'
   | 'context'
   | 'browser'
@@ -71,6 +72,14 @@ export const CONTEXT_SURFACES: readonly ContextSurfaceDescriptor[] = [
     mode: 'file',
     icon: 'file-edit',
     labelKey: 'contextPanel.mode.files',
+    availability: 'always',
+  },
+  {
+    id: 'project-run',
+    descriptionKey: 'contextRail.surface.projectRun.description',
+    mode: 'project-run',
+    icon: 'play',
+    labelKey: 'contextPanel.mode.projectRun',
     availability: 'always',
   },
   {
@@ -141,6 +150,7 @@ const BUILT_IN_SURFACE_GROUPS = {
   pr: 'changes',
   walkthrough: 'changes',
   editor: 'tools',
+  'project-run': 'tools',
   terminal: 'tools',
   browser: 'tools',
   notes: 'workspace',
@@ -220,7 +230,7 @@ export const getVisibleContextRailSurfaces = (options: VisibleRailSurfacesOption
     if (surface.id === 'walkthrough' && (options.isVSCode || options.screenWidth < WALKTHROUGH_MIN_WIDTH)) {
       return false;
     }
-    if (surface.id === 'browser' && options.isVSCode) {
+    if ((surface.id === 'browser' || surface.id === 'project-run') && options.isVSCode) {
       return false;
     }
     if (surface.id === 'pr' && !options.sourceControlConnected

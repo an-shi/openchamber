@@ -8,6 +8,7 @@ import { ChatView } from '@/components/views/ChatView';
 import { SideChatSessionLine } from './SideChatSessionLine';
 import { Icon } from '@/components/icon/Icon';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
+import { useOnDemandComponent } from '@/hooks/useOnDemandComponent';
 import { useFileDraftsStore } from '@/lib/fileDrafts';
 import { useGuestTabsInScope } from '@/hooks/useGuestSurfaces';
 import { isSameUpstream } from '@/lib/locations/location';
@@ -66,6 +67,7 @@ const DiffView = React.memo(lazyWithChunkRecovery(loadDiffView));
 const FilesView = React.memo(lazyWithChunkRecovery(loadFilesView));
 const GuestPanelContent = React.memo(lazyWithChunkRecovery(loadGuestPanelContent));
 const MemoTerminalView = React.memo(TerminalView);
+const loadProjectRunView = () => import('@/components/views/projectRun/ProjectRunView').then((m) => m.ProjectRunView);
 
 type PanelBrowserTab = {
   directory: string;
@@ -161,6 +163,11 @@ export const ContextSurfacePanes: React.FC<{ fileWorkspace?: FileWorkspace }> = 
   const diffZone = zoneFor('diff');
   const terminalZone = zoneFor('terminal');
   const walkthroughZone = zoneFor('walkthrough');
+  const runZone = zoneFor('project-run');
+  const runTab = tabs.find((tab) => tab.mode === 'project-run');
+  const ProjectRunView = useOnDemandComponent(Boolean(runTab && paneReady('project-run')), loadProjectRunView, () => {
+    if (runTab) closeContextPanelTab(directoryKey, runTab.id);
+  });
 
   const [recentBrowserTabs, setRecentBrowserTabs] = React.useState<readonly string[]>([]);
   const browserTabLastUsed = React.useRef(new Map<string, number>());
@@ -566,6 +573,21 @@ export const ContextSurfacePanes: React.FC<{ fileWorkspace?: FileWorkspace }> = 
           </ZonePane>
         );
       })}
+      {runTab && ProjectRunView && paneReady('project-run') ? (
+        <ZonePane
+          zone={runZone.zone}
+          interactive={interactive[runZone.zone]}
+          isOpen={runZone.isOpen}
+          hidden={contentHidden(runZone.zone)}
+          className={cn('absolute inset-0', runZone.activeTab?.mode === 'project-run' ? 'block' : 'hidden')}
+        >
+          <ContextPanelHeaderSlotProvider value={headerSlotFor(runZone.zone, runZone.activeTab?.mode === 'project-run')}>
+            {folderGonePane ?? (spacePreparing ? <SpacePreparing /> : (
+              <ProjectRunView key={contentDirectory} directory={contentDirectory} panelDirectory={directoryKey} />
+            ))}
+          </ContextPanelHeaderSlotProvider>
+        </ZonePane>
+      ) : null}
       {terminalTab ? (
         <ZonePane
           zone={terminalZone.zone}

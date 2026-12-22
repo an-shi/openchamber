@@ -26,7 +26,9 @@ describe('getVisibleContextRailSurfaces', () => {
     ).toBe(true);
   });
 
-  test('offers no browser surface inside VS Code', () => {
+  test('offers the browser and project runner outside VS Code', () => {
+    expect(getVisibleContextRailSurfaces(baseOptions).some((s) => s.id === 'project-run')).toBe(true);
+    expect(getVisibleContextRailSurfaces({ ...baseOptions, isVSCode: true }).some((s) => s.id === 'project-run')).toBe(false);
     expect(getVisibleContextRailSurfaces(baseOptions).some((s) => s.id === 'browser')).toBe(true);
     // Nothing that makes the panel worth having works there, so offering it
     // would promise the panel people see on the desktop.
@@ -81,7 +83,7 @@ describe('getVisibleContextRailSurfaces', () => {
     expect(surfaces.map((surface) => surface.id)).toEqual([
       'notes',
       'git', 'pr', 'walkthrough',
-      'editor', 'terminal', 'browser',
+      'editor', 'terminal', 'project-run', 'browser',
       'context',
     ]);
   });

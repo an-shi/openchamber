@@ -210,6 +210,26 @@ waits for the release.
    still owns the list and HTTP. VS Code and mobile omit the row. Do not add
    a built-in mode for that guest.
 
+## Run project
+
+The web and desktop rail open `project-run` in `ContextSurfacePanes.tsx`.
+`components/views/projectRun` keeps the current directory's results while the
+user visits another pane. A change of directory or server discards the scan.
+Only Analyze reads project files. It uses the runtime files API and marks
+incomplete results when a module fails or the scan reaches a limit.
+
+### Why the model selects command IDs
+
+The model gets build tools, relative names and entry hints. It groups and
+ranks local candidates by ID so neither a project file nor model output can
+inject shell text into the list. A missing model leaves the local list
+available. An access refusal blocks launch. Scripts still run project code,
+so each row shows the command before the user starts it.
+
+Run uses `useRunInTerminal` with the module as the working directory. The
+terminal owns the process and its output. Each row links to its latest tab
+while that tab exists.
+
 ## Tracker
 
 The `pr` surface is the Tracker. Its strip lists instances like files and

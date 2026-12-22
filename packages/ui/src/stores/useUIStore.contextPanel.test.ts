@@ -1304,7 +1304,7 @@ describe('useUIStore contextRailOrder', () => {
 
     // The saved order places each group where its first surface stands, and
     // the group's other surfaces follow it: Browser brings the tools.
-    expect(ids.slice(0, 4)).toEqual(['browser', 'editor', 'terminal', 'git']);
+    expect(ids.slice(0, 5)).toEqual(['browser', 'editor', 'project-run', 'terminal', 'git']);
     // Assert against the registry itself so this test cannot go stale when a
     // surface is added or removed.
     expect(new Set(ids)).toEqual(new Set(CONTEXT_SURFACES.map((surface) => surface.id)));
