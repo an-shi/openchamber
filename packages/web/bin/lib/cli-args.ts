@@ -6,6 +6,7 @@ const DEFAULT_PORT = 3000;
 const DEFAULT_TAIL_LINES = 200;
 
 export interface CliOptions extends HostCliOptions {
+  controlInput?: string;
   port: number;
   host: string | undefined;
   uiPassword: string | undefined;
@@ -145,6 +146,7 @@ const TUNNEL = ['tunnel'];
 const LOGS = ['logs'];
 const HOST = ['host'];
 const COMMAND_OWNED_FLAGS = new Map([
+  ['input', ['control']], ['input-stdin', ['control']],
   ['daily', SCHEDULE], ['weekly', SCHEDULE], ['once', SCHEDULE], ['time', SCHEDULE], ['cron', SCHEDULE],
   ['timezone', SCHEDULE], ['disabled', SCHEDULE], ['task', SCHEDULE], ['target-session', SCHEDULE],
   ['role', SESSION], ['last', SESSION], ['last-assistant', SESSION], ['wait', SESSION], ['timeout', SESSION],
@@ -542,6 +544,20 @@ function parseArgs(argv: string[] = process.argv.slice(2)) {
         options.httpsPort = Number(value.trim());
         break;
       }
+      case 'input':
+      case 'input-stdin': {
+        if (options.controlInput !== undefined) removedFlagErrors.push('Provide only one control input.');
+        if (name === 'input-stdin') {
+          if (inlineValue !== undefined) removedFlagErrors.push('--input-stdin takes no value.');
+          options.controlInput = '-';
+        } else {
+          const { value, nextIndex } = consumeValue(i, inlineValue);
+          if (!value || inlineValue === '') removedFlagErrors.push('Missing JSON object for --input.');
+          else options.controlInput = value;
+          i = nextIndex;
+        }
+        break;
+      }
       case 'json': options.json = true; break;
       case 'all': options.all = true; break;
       case 'last': options.last = true; break;
@@ -677,6 +693,14 @@ function parseArgs(argv: string[] = process.argv.slice(2)) {
   const scheduleAction = command === 'schedule' ? (positional[1] || 'help') : null;
   const sessionAction = command === 'session' ? (positional[1] || 'help') : null;
   const controlAction = command === 'control' ? (positional[1] || 'help') : null;
+  if (command === 'control') {
+    if (positional.length > 3) removedFlagErrors.push('Unexpected argument. Pass JSON with --input or --input-stdin.');
+    if (controlAction !== 'call' && options.controlInput !== undefined) removedFlagErrors.push('Only control call accepts input.');
+    const allowed = ['port', 'ui-password', 'json', 'quiet', 'plain', 'help', 'version', 'input', 'input-stdin'];
+    for (const flag of seenLongFlags) {
+      if (!allowed.includes(flag) && !COMMAND_OWNED_FLAGS.has(flag)) removedFlagErrors.push(`Unknown option for control: --${flag}`);
+    }
+  }
 
   if (seenLongFlags.includes('target-session') && scheduleAction && !['create', 'update'].includes(scheduleAction)) {
     removedFlagErrors.push(`Unknown option for schedule ${scheduleAction}: --target-session (used by: schedule create, schedule update)`);
@@ -703,6 +727,7 @@ function parseArgs(argv: string[] = process.argv.slice(2)) {
     scheduleAction,
     sessionAction,
     controlAction,
+    controlName: command === 'control' ? positional[2] : undefined,
     options,
     removedFlagErrors,
     helpRequested,
@@ -726,7 +751,7 @@ COMMANDS:
   session        Create, inspect, and read OpenChamber sessions
   models         Show default and favorite models
   projects       Show configured projects and IDs
-  control        Show OpenChamber control-plane commands
+  control        List and call OpenChamber actions
   tunnel         Tunnel lifecycle commands
   startup        Manage launch at system startup
   logs           Tail OpenChamber logs
@@ -771,45 +796,6 @@ EXAMPLES:
   openchamber startup enable     # Start OpenChamber at user login
   openchamber tunnel help        # Show tunnel lifecycle help
   openchamber logs               # Follow logs for latest running instance
-`);
-}
-
-function showControlHelp() {
-  console.log(`
- OpenChamber Control Commands
-
-USAGE:
-  openchamber <COMMAND> [OPTIONS]
-
-COMMANDS:
-  status                         Show running OpenChamber runtimes
-  session                        Create, inspect, and read sessions
-  models                         Show default and favorite models
-  projects                       Show configured projects and IDs
-  schedule                       Manage scheduled tasks
-  tunnel                         Inspect tunnel status/readiness
-  logs                           Tail logs for CLI-managed runtimes
-
-DETAILED HELP:
-  openchamber session --help     Show session creation, status, and message options
-  openchamber models --help      Show model defaults and favorites help
-  openchamber projects --help    Show project list help
-  openchamber schedule --help    Show scheduled task actions and schedule options
-  openchamber tunnel help        Show tunnel lifecycle/status commands
-  openchamber status --help      Show runtime status options
-
-COMMON OPTIONS:
-  --json                         Output machine-readable JSON
-  -q, --quiet                    Print minimal output
-  -p, --port <port>              Target a specific OpenChamber runtime
-  --ui-password <password>       Authenticate to a password-protected runtime
-
-EXAMPLES:
-  openchamber status
-  openchamber models
-  openchamber projects
-  openchamber session --help
-  openchamber schedule --help
 `);
 }
 
@@ -1061,7 +1047,6 @@ export {
   DEFAULT_PORT,
   parseArgs,
   showHelp,
-  showControlHelp,
   showTunnelHelp,
   generateCompletionScript,
   findClosestMatch,

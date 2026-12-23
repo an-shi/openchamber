@@ -62,6 +62,48 @@ openchamber update                   # Update to latest version
 
 On Linux the snapshot also leaves out login-session values such as `DISPLAY`, `WAYLAND_DISPLAY` and input-method settings. If you enabled the service on Linux with an earlier version, run `openchamber startup enable` again with your original flags, and `OPENCHAMBER_UI_PASSWORD` again if you set it inline, from the shell whose environment the service should use. That rewrites the snapshot; restarting the service alone keeps the old one.
 
+### Delegate work from another local coding agent
+
+Keep OpenChamber running. The CLI prefers Desktop. Use `--port` to select a
+specific local instance. List actions offline, filter by prefix, then send
+one JSON object to the selected server.
+
+```sh
+openchamber control list --quiet
+openchamber control list session.create --json
+openchamber control call models.search --input '{"limit":5}' --json
+```
+
+Model search uses the current directory unless you give an absolute
+`directory`. Pick an exact model ID from `result.models`. To keep prompts out
+of process arguments, pipe UTF-8 JSON to `--input-stdin`. For example, in
+PowerShell 7, replace `provider/model` with the chosen ID.
+
+```powershell
+$task = @{
+  directory = $PWD.Path
+  model = 'provider/model'
+  prompt = 'Read the project and summarize the test setup in 3 lines.'
+  wait = $true
+  lastAssistant = $true
+}
+$reply = $task | ConvertTo-Json | openchamber control call session.create --input-stdin --json | ConvertFrom-Json
+if ($LASTEXITCODE -eq 0) { $reply.result.lastAssistantMessage.text } else { $reply }
+```
+
+For a follow-up, send `session.send` with the returned `sessionId` and
+`directory` plus a new `prompt`. For background work, omit `wait` and
+`lastAssistant`, then call `session.status` and `session.messages` with that
+ID and directory. Set `lastAssistant` on the message read to get only the
+last reply. A wait accepts `timeout` in seconds, default 600.
+
+Check the exit code. If `result.sessionStatus.type` is `waiting`, the CLI
+exits nonzero and `waitingOn` shows what needs a person in OpenChamber.
+After a timeout, check the session before sending the prompt again. A
+`partial` error names any retained session or worktree. The CLI keeps the
+server's access checks. Actions that require an internal calling session,
+terminal reads and permission approvals are outside this list.
+
 ### LAN without a UI password
 
 The web server refuses a LAN bind without a UI password unless

@@ -58,12 +58,12 @@ function hasStatusFields(value: unknown): value is { type?: unknown } {
   return value !== null && value !== undefined;
 }
 
-const validateModel = (model: string | undefined) => {
+const validateModel = (model: string | undefined, field = '--model') => {
   const normalized = asNonEmptyString(model);
   if (!normalized) return null;
   const slashIndex = normalized.indexOf('/');
   if (slashIndex <= 0 || slashIndex === normalized.length - 1) {
-    throw new TunnelCliError('--model must be in provider/model format.', EXIT_CODE.USAGE_ERROR);
+    throw new TunnelCliError(`${field} must be in provider/model format.`, EXIT_CODE.USAGE_ERROR);
   }
   return normalized;
 };
@@ -200,9 +200,10 @@ const validateActionWaitOptions = (options: Partial<CliOptions>, action: string)
 };
 
 const reportWaitingForUser = (options: Partial<CliOptions>, sessionStatus: { type?: unknown } | null | undefined) => {
-  if (options.wait !== true || sessionStatus?.type !== 'waiting') return;
+  if (options.wait !== true || sessionStatus?.type !== 'waiting') return false;
   process.exitCode = EXIT_CODE.GENERAL_ERROR;
   if (!isJsonMode(options)) process.stderr.write('Session is waiting for the user and has not finished.\n');
+  return true;
 };
 
 async function sessionCommand(options: Partial<CliOptions> = {}, action: string | null = 'help') {
@@ -388,6 +389,8 @@ async function sessionCommand(options: Partial<CliOptions> = {}, action: string 
 }
 
 export {
+  validateModel,
+  reportWaitingForUser,
   sessionCommand,
   buildSessionCreatePayload,
   buildSessionPromptPayload,

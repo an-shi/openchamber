@@ -12,6 +12,7 @@ const WORKTREE_PROVISION_TIMEOUT_MS = 6 * 60_000;
 
 export const resolveControlTimeoutMs = (input: ControlInput | null | undefined, options: JsonRequestOptions | undefined, action?: string) => {
   if (options?.timeoutMs !== undefined && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0) return options.timeoutMs;
+  if (action === 'models.search' || action === 'usage.read') return 60_000;
   const needsCheckoutPreparation = action === 'session.create' || asNonEmptyString(input?.worktree) !== null;
   if (input?.wait !== true) {
     return needsCheckoutPreparation ? WORKTREE_PROVISION_TIMEOUT_MS : undefined;
@@ -21,7 +22,7 @@ export const resolveControlTimeoutMs = (input: ControlInput | null | undefined, 
   return needsCheckoutPreparation ? waitTimeoutMs + WORKTREE_PROVISION_TIMEOUT_MS : waitTimeoutMs;
 };
 
-export const requestControlAction = async (port: number, action: string, input: ControlInput, options: JsonRequestOptions = {}) => {
+export const postControlAction = async (port: number, action: string, input: ControlInput, options: JsonRequestOptions) => {
   const timeoutMs = resolveControlTimeoutMs(input, options, action);
   const requestOptions: JsonRequestOptions = {
     ...options,
@@ -29,7 +30,11 @@ export const requestControlAction = async (port: number, action: string, input: 
     body: JSON.stringify({ action, input }),
   };
   if (timeoutMs) requestOptions.timeoutMs = timeoutMs;
-  const { response, body } = await requestJson(port, '/api/openchamber/control', requestOptions);
+  return requestJson(port, '/api/openchamber/control', requestOptions);
+};
+
+export const requestControlAction = async (port: number, action: string, input: ControlInput, options: JsonRequestOptions = {}) => {
+  const { response, body } = await postControlAction(port, action, input, options);
   if (response?.ok) return body;
   const isPartial = body?.partial === true;
   const partialSessionId = isPartial ? asNonEmptyString(body?.sessionId) : null;

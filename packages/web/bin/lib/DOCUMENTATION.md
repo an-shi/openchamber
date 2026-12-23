@@ -52,6 +52,11 @@ Command modules implement user-facing commands and preserve output contracts acr
   - Formats discovered instances and tunnel readiness/status for human, quiet, and JSON output.
   - `bindHost` is the address the server was asked to bind, not the host a probe answered on: a server bound to `0.0.0.0` also answers on loopback.
 
+- `commands-control.ts`
+  - `control list [prefix]` and `control call <action>` use the same local action list. Titles and fields come from the control service and agent parameter table. The CLI omits remote targets, calling-agent fields and scheduled permission or shell checks. It adds the synchronous wait fields to dispatch and message reads. The server still decides authorization and runtime availability.
+  - `--input` and `--input-stdin` accept one object. Only the selected action and its input go over the existing authenticated endpoint. Model search defaults to the caller's working directory so catalog discovery opens the intended OpenCode location.
+  - JSON calls put the service payload under `result` so its own status cannot overwrite the CLI status. Waiting for a person exits nonzero with the result intact. Partial failures retain recovery identifiers without replaying prompt text in a command.
+
 - `commands-session.ts`
   - Implements `openchamber session create`, `send`, `fork`, `list`, `status`, and `messages`.
   - Maps CLI options to shared control-service inputs and owns only human, quiet, and JSON presentation.
@@ -169,6 +174,7 @@ These modules hold reusable, non-presentational logic for commands.
   - `requestJson` passes only `method`, `headers` and `body` to `fetch`. Control commands hand it their parsed CLI options, and Bun, which runs the CLI in the Docker image, reads `session` as its own fetch option and rejects `--session`.
 
 - `cli-control.ts`
+  - Model discovery can wait for location plugins and usage reads can spend 10 seconds listing providers and 30 seconds reading them. Both get a minute before the client disconnects.
   - Sends one typed action request to the authenticated OpenChamber control endpoint and maps HTTP failures to CLI exit behavior.
   - Must not reproduce session, scheduled-task, project-resolution, or wait orchestration.
   - Every session create reserves the 6-minute provisioning HTTP window, including a retry in an existing checkout, because it can still await checkout setup before selection. The server keeps provisioning after the client gives up, so a shorter client timeout reported a failure for a worktree that was in fact created; the server allows a minute for git and three more for the project's setup commands. With `--wait`, the wait window is added to that provisioning window rather than overlapping it, because the server provisions before it starts waiting for idle. An explicit HTTP timeout remains authoritative.

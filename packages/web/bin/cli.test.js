@@ -11,6 +11,7 @@ import { isModuleCliExecution, normalizeCliEntryPath } from './cli-entry.js';
 import { INJECTED_ENV_KEY, assignInjectedEnv } from '../server/lib/injected-env.js';
 import { requestJson } from './lib/cli-http.js';
 import { requestControlAction } from './lib/cli-control.js';
+import { controlCommand } from './lib/commands-control.js';
 import { inspectTunnelAttachability } from './lib/cli-lifecycle.js';
 import { startupCommand } from './lib/commands-startup.js';
 import { formatGoal, scheduleCommand } from './lib/commands-schedule.js';
@@ -968,6 +969,50 @@ describe('compatibility exports', () => {
         httpsPort: 8443,
       }));
     });
+  });
+});
+
+describe('control actions', () => {
+  const run = async (...argv) => {
+    const { options, controlAction, controlName } = parseArgs(['control', ...argv, '--port', '45677']);
+    return captureStdout(() => controlCommand(options, controlAction, controlName));
+  };
+
+  it('lists only callable fields and refuses agent-only actions and inputs before sending', async () => {
+    const catalog = JSON.parse(await run('list', '--json')).actions;
+    const create = catalog.find(({ action }) => action === 'session.create');
+    expect(create.fields).toEqual(expect.arrayContaining(['directory', 'prompt', 'model', 'wait', 'lastAssistant']));
+    expect(await run('list', 'models', '--quiet')).toBe('models.list\nmodels.search\n');
+    expect(await run('list', 'session.create')).toContain('Create a session');
+    for (const action of ['terminal.read', 'actions.run', 'secret.run', 'session.archive', 'constructor']) {
+      expect(catalog.some((item) => item.action === action)).toBe(false);
+      await expect(run('call', action)).rejects.toMatchObject({ exitCode: EXIT_CODE.USAGE_ERROR });
+    }
+    for (const key of ['target', 'ownWork', 'returnResult', 'contextSessionId', 'remoteOwner', 'modle']) {
+      expect(create.fields).not.toContain(key);
+      await expect(run('call', 'session.create', '--input', JSON.stringify({ [key]: true }))).rejects.toThrow('Unsupported field');
+    }
+    await expect(run('call', 'schedule.create', '--input', '{"permissionAutoAccept":true}')).rejects.toThrow('Unsupported field');
+    for (const input of ['{', 'null', '[]', '{"model":{}}', '{"model":"wrong"}', '{"timeout":0}', '{"wait":"true"}']) {
+      await expect(run('call', 'session.create', '--input', input)).rejects.toMatchObject({ exitCode: EXIT_CODE.USAGE_ERROR });
+    }
+  });
+
+  it('keeps service results separate from CLI status and reports a wait for the user', async () => {
+    const previous = process.exitCode;
+    const input = { directory: '/repo', prompt: 'First line\nSecond line', model: 'provider/model', wait: true, lastAssistant: true };
+    const result = { sessionId: 's', sessionStatus: { type: 'waiting', waitingOn: [{ kind: 'form' }] } };
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(createMockJsonResponse(result));
+    try {
+      const output = await run('call', 'session.create', '--input', JSON.stringify(input), '--json');
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ action: 'session.create', input });
+      expect(JSON.parse(output)).toMatchObject({ status: 'warning', action: 'session.create', result });
+      expect(process.exitCode).toBe(EXIT_CODE.GENERAL_ERROR);
+    } finally {
+      process.exitCode = previous;
+      fetch.mockRestore();
+    }
   });
 });
 
@@ -1936,15 +1981,16 @@ describe('startup command lingering output', () => {
   });
 });
 
-describe('schedule errors at the CLI entrypoint', () => {
+describe('control and schedule at the CLI entrypoint', () => {
   const cliPath = fileURLToPath(new URL('./cli.js', import.meta.url));
 
   // Runs the real entrypoint as a script would: piped output, own data dir, explicit port.
-  const runCli = (argv, dataDir) => new Promise((resolve) => {
+  const runCli = (argv, dataDir, input) => new Promise((resolve) => {
     const child = spawn(process.execPath, [cliPath, ...argv], {
       env: { ...process.env, OPENCHAMBER_DATA_DIR: dataDir, HOME: dataDir, NO_COLOR: '1' },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
+    child.stdin.end(input);
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk) => { stdout += chunk; });
@@ -1966,6 +2012,39 @@ describe('schedule errors at the CLI entrypoint', () => {
       await new Promise((resolve) => server.close(resolve));
     }
   };
+
+  it('accepts piped JSON and preserves a partial failure without echoing the prompt', async () => {
+    const input = { directory: '/repo', worktree: 'task', prompt: 'Line one\nLine two' };
+    const requests = [];
+    const server = createServer(async (req, res) => {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      requests.push([req.url, JSON.parse(body)]);
+      res.writeHead(503, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Not ready', partial: true, partialAction: 'worktree-created', directory: '/task' }));
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      await withTempOpenChamberDataDir(async (dir) => {
+        const result = await runCli(['control', 'call', 'session.create', '--input-stdin', '--json', '--port', String(server.address().port)], dir, JSON.stringify(input, null, 2));
+        expect(requests).toEqual([['/api/openchamber/control', { action: 'session.create', input }]]);
+        expect(result.code).not.toBe(0);
+        expect(result.stderr).toBe('');
+        expect(JSON.parse(result.stdout)).toEqual({ action: 'session.create', status: 'error', error: { message: 'Not ready' }, partial: true, partialAction: 'worktree-created', directory: '/task' });
+      });
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it('keeps parse failures machine readable before a control call', async () => {
+    await withTempOpenChamberDataDir(async (dir) => {
+      const result = await runCli(['control', 'call', 'models.list', '--port', 'bad', '--json'], dir);
+      expect(result.code).not.toBe(0);
+      expect(result.stderr).toBe('');
+      expect(JSON.parse(result.stdout)).toMatchObject({ status: 'error', error: { message: 'Invalid port value: bad' } });
+    });
+  });
 
   it('answers a missing --target-session value with JSON only under --json, before any request', async () => {
     await withControlServer(async (port, requests, dir) => {

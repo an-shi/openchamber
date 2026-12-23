@@ -91,3 +91,50 @@ EXAMPLES:
   openchamber connect-url --relay --name "My laptop"
 `);
 }
+
+export function showControlHelp() {
+  console.log(`
+ OpenChamber Control Commands
+
+USAGE:
+  openchamber control list [prefix] [--json]
+  openchamber control call <action> [--input <json> | --input-stdin] [--json]
+  openchamber <COMMAND> [OPTIONS]
+
+Pass one JSON object. Use --input-stdin for prompts and multiline text.
+The list shows CLI actions and input fields. The server checks access.
+
+COMMANDS:
+  status                         Show running OpenChamber runtimes
+  session                        Create, inspect, and read sessions
+  models                         Show default and favorite models
+  projects                       Show configured projects and IDs
+  schedule                       Manage scheduled tasks
+  tunnel                         Inspect tunnel status/readiness
+  logs                           Tail logs for CLI-managed runtimes
+
+DETAILED HELP:
+  openchamber session --help     Show session creation, status, and message options
+  openchamber models --help      Show model defaults and favorites help
+  openchamber projects --help    Show project list help
+  openchamber schedule --help    Show scheduled task actions and schedule options
+  openchamber tunnel help        Show tunnel lifecycle/status commands
+  openchamber status --help      Show runtime status options
+
+COMMON OPTIONS:
+  --json                         Output machine-readable JSON
+  -q, --quiet                    Print minimal output
+  -p, --port <port>              Target a specific OpenChamber runtime
+  --ui-password <password>       Authenticate to a password-protected runtime
+
+EXAMPLES:
+  openchamber control list session --json
+  openchamber control call models.list --json
+  openchamber control call session.list --input '{"limit":3,"withStatus":true}' --json
+  openchamber status
+  openchamber models
+  openchamber projects
+  openchamber session --help
+  openchamber schedule --help
+`);
+}

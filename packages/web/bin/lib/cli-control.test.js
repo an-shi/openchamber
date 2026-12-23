@@ -8,6 +8,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('requestControlAction', () => {
   it('shows the retained worktree and a retry command without claiming a session exists', async () => {
+    vi.stubGlobal('process', { ...process, platform: 'linux' });
     const directory = "/fixture/someone's worktree";
     vi.mocked(requestJson).mockResolvedValueOnce({
       response: { ok: false, status: 503 },
@@ -46,6 +47,8 @@ describe('resolveControlTimeoutMs', () => {
   it('keeps the short default HTTP timeout for instant control calls', () => {
     expect(resolveControlTimeoutMs({}, {})).toBeUndefined();
     expect(resolveControlTimeoutMs({ wait: false, timeout: 30 }, {})).toBeUndefined();
+    expect(resolveControlTimeoutMs({}, {}, 'models.search')).toBe(60_000);
+    expect(resolveControlTimeoutMs({}, {}, 'usage.read')).toBe(60_000);
   });
 
   it('outlives the default server wait window when wait is set', () => {

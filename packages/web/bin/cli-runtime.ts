@@ -24,7 +24,6 @@ import {
 import {
   parseArgs,
   showHelp,
-  showControlHelp,
   showTunnelHelp,
   generateCompletionScript,
   findClosestMatch,
@@ -36,12 +35,13 @@ import { logsCommand } from './lib/commands-logs.js';
 import { statusCommand } from './lib/commands-status.js';
 import { scheduleCommand } from './lib/commands-schedule.js';
 import { sessionCommand } from './lib/commands-session.js';
+import { controlCommand } from './lib/commands-control.js';
 import { modelsCommand } from './lib/commands-models.js';
 import { projectsCommand } from './lib/commands-projects.js';
 import { createUpdateCommand } from './lib/commands-update.js';
 import { createConnectUrlCommand } from './lib/commands-connect-url.js';
 import { createHostCommand } from './lib/commands-host.js';
-import { showConnectUrlHelp, showHostHelp, showStartupHelp } from './lib/cli-help.js';
+import { showControlHelp, showConnectUrlHelp, showHostHelp, showStartupHelp } from './lib/cli-help.js';
 import { createLifecycleCommands } from './lib/commands-lifecycle.js';
 import { createServeCommand } from './lib/commands-serve.js';
 import { createTunnelCommand, isValidTunnelDoctorResponse, shouldDisplayTunnelQr } from './lib/commands-tunnel.js';
@@ -358,10 +358,8 @@ async function main() {
   }
 
   if (command === 'control') {
-    if (controlAction !== 'help') {
-      throw new TunnelCliError(`Unknown control command '${controlAction}'.`, EXIT_CODE.USAGE_ERROR);
-    }
-    showControlHelp();
+    if (controlAction === 'help') showControlHelp();
+    else await controlCommand(options, controlAction, parsed.controlName);
     return;
   }
 
@@ -448,7 +446,7 @@ if (isCliExecution) {
 
   main().catch((error) => {
     const message = error instanceof Error ? error.message : String(error);
-    if (isJsonMode(activeCommandOptions)) {
+    if (activeCommandOptions ? isJsonMode(activeCommandOptions) : process.argv.includes('--json')) {
       printJson({
         status: 'error',
         error: {
