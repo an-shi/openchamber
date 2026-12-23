@@ -1641,6 +1641,7 @@ export const dict: Record<I18nKey, string> = {
   'projectRun.empty': 'Команд для запуску не знайдено.',
   'projectRun.failed': 'Не вдалося проаналізувати проєкт. Перевірте доступ до папки й повторіть спробу.',
   'projectRun.repair': 'Виправити команду',
+  'projectRun.restart': 'Перезапустити {name}',
   'projectRun.scanning': 'Пошук точок входу до проєкту…',
   'projectRun.analyzing': 'ШІ перевіряє точки входу та команди…',
   'projectRun.diagnosing': 'ШІ аналізує причину помилки…',

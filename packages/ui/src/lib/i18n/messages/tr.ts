@@ -1523,6 +1523,7 @@ export const dict = {
   'projectRun.empty': 'Çalıştırılabilir komut bulunamadı.',
   'projectRun.failed': 'Proje analiz edilemedi. Klasör erişimini kontrol edip tekrar deneyin.',
   'projectRun.repair': 'Komutu düzelt',
+  'projectRun.restart': '{name} komutunu yeniden başlat',
   'projectRun.scanning': 'Proje giriş noktaları aranıyor…',
   'projectRun.analyzing': 'Yapay zekâ, giriş noktalarını ve komutları denetliyor…',
   'projectRun.diagnosing': 'Yapay zekâ hatanın nedenini araştırıyor…',

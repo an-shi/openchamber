@@ -1,3 +1,4 @@
+import { useMemo, useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { normalizePath } from '@/lib/pathNormalization';
 import type { ProjectRef } from '@/lib/projectContextApi';
@@ -30,14 +31,39 @@ export function projectRunScope(runtime: string, owner: ProjectRef, active: stri
   return { directory, key: 'oc.project-run.v1.' + JSON.stringify([runtime, owner.id, root, directory]) };
 }
 
-export function readAnalysis(key: string): Analysis | undefined {
-  const raw = getSafeStorage().getItem(key);
+function parseAnalysis(raw: string | null): Analysis | undefined {
   if (!raw) return;
   try {
     return analysis.safeParse(JSON.parse(raw)).data;
   } catch {
     return undefined;
   }
+}
+
+export function readAnalysis(key: string) {
+  return parseAnalysis(getSafeStorage().getItem(key));
+}
+
+const listeners = new Set<() => void>();
+
+function subscribeAnalysis(update: () => void) {
+  listeners.add(update);
+  window.addEventListener('storage', update);
+  return () => {
+    listeners.delete(update);
+    window.removeEventListener('storage', update);
+  };
+}
+
+export function useSavedAnalysis(key: string) {
+  const raw = useSyncExternalStore(subscribeAnalysis, () => getSafeStorage().getItem(key));
+  return useMemo(() => parseAnalysis(raw), [raw]);
+}
+
+function writeAnalysis(key: string, result?: Analysis) {
+  if (result) getSafeStorage().setItem(key, JSON.stringify(result));
+  else getSafeStorage().removeItem(key);
+  for (const update of listeners) update();
 }
 
 export function withRepairs(key: string, scan: ProjectScan): ProjectScan {
@@ -68,7 +94,7 @@ export function saveAnalysis(key: string, next: Analysis) {
       commands: [...result.commands, ...retained].slice(0, maxCommands),
     };
   }
-  getSafeStorage().setItem(key, JSON.stringify(result));
+  writeAnalysis(key, result);
   return result;
 }
 
@@ -87,13 +113,13 @@ export function saveRepair(key: string, scan: ProjectScan, failed: ProjectComman
     commands.set(commandKey(updated), updated);
   }
   const result = analysis.parse({ ...latest, commands: [...commands.values()] });
-  getSafeStorage().setItem(key, JSON.stringify(result));
+  writeAnalysis(key, result);
   return result;
 }
 
 export function clearAnalysis(key: string) {
-  getSafeStorage().removeItem(key);
   getSafeSessionStorage().removeItem(key);
+  writeAnalysis(key);
 }
 
 const logTabs = z.record(z.string(), z.string());

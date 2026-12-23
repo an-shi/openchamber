@@ -1532,6 +1532,7 @@ export const dict: Record<I18nKey, string> = {
   'projectRun.empty': 'لم يُعثر على أوامر قابلة للتشغيل.',
   'projectRun.failed': 'تعذر تحليل المشروع. تحقق من إذن الوصول إلى المجلد وأعد المحاولة.',
   'projectRun.repair': 'إصلاح الأمر',
+  'projectRun.restart': 'إعادة تشغيل {name}',
   'projectRun.scanning': 'جارٍ البحث عن نقاط الدخول…',
   'projectRun.analyzing': 'يتحقق الذكاء الاصطناعي من نقاط الدخول والأوامر…',
   'projectRun.diagnosing': 'يحلّل الذكاء الاصطناعي سبب فشل التشغيل…',

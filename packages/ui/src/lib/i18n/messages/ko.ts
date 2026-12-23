@@ -1651,6 +1651,7 @@ export const dict: Record<I18nKey, string> = {
   'projectRun.empty': '실행할 수 있는 명령어가 없습니다.',
   'projectRun.failed': '프로젝트를 분석하지 못했습니다. 폴더 접근 권한을 확인하고 다시 시도하세요.',
   'projectRun.repair': '명령 수정',
+  'projectRun.restart': '{name} 다시 시작',
   'projectRun.scanning': '프로젝트 진입점 검색 중…',
   'projectRun.analyzing': 'AI가 진입점과 실행 명령을 확인하는 중…',
   'projectRun.diagnosing': 'AI가 실행 실패 원인을 분석하는 중…',

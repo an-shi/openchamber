@@ -3,6 +3,7 @@ import { stripAnsi } from '@/components/chat/markdown/highlightsEngine';
 import type { TerminalAPI } from '@/lib/api/types';
 import { useTerminalStore } from '@/stores/useTerminalStore';
 import { askProjectModel, describeEntry } from './analysis';
+import { commandSnapshot } from './commandSnapshot';
 import { findProjectCommand, pythonModule, systemRunner, type ProjectCommand, type ProjectScan } from './discovery';
 import { saveRepair, type ProjectRunScope } from './savedAnalysis';
 
@@ -37,28 +38,9 @@ export async function commandEvidence(terminal: Pick<TerminalAPI, 'connect'>, cw
   const state = useTerminalStore.getState();
   const tab = state.getDirectoryState(cwd)?.tabs.find((item) => item.id === tabId);
   if (tab?.mode !== 'command' || tab.purpose.type !== 'terminal') return failureEvidence('');
-  const cached = () => failureEvidence(state.getBuffer(cwd, tab.id).chunks.map((chunk) => chunk.data).join(''));
-  const timeout = AbortSignal.any([signal, AbortSignal.timeout(3000)]);
-  let subscription: ReturnType<TerminalAPI['connect']> | undefined;
-  try {
-    return await new Promise<ReturnType<typeof failureEvidence>>((resolve) => {
-      const fallback = () => resolve(cached());
-      timeout.onabort = fallback;
-      subscription = terminal.connect(tab.terminalSessionId ?? tab.id, {
-        onEvent(event) {
-          if (event.type === 'snapshot') {
-            resolve(event.mode === 'command' ? failureEvidence(event.data ?? '', event.exitCode) : cached());
-          } else if (event.type === 'reconnecting') fallback();
-        },
-        onError: fallback,
-      }, cwd);
-    });
-  } catch {
-    return cached();
-  } finally {
-    timeout.onabort = null;
-    subscription?.close();
-  }
+  const snapshot = await commandSnapshot(terminal, cwd, tab.terminalSessionId ?? tab.id, signal);
+  return snapshot ? failureEvidence(snapshot.data ?? '', snapshot.exitCode)
+    : failureEvidence(state.getBuffer(cwd, tab.id).chunks.map((chunk) => chunk.data).join(''));
 }
 
 const diagnosis = z.object({

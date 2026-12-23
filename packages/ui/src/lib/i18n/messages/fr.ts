@@ -1469,6 +1469,7 @@ export const dict: LocaleDictionary = {
   'projectRun.empty': 'Aucune commande exécutable trouvée.',
   'projectRun.failed': 'Impossible d\'analyser le projet. Vérifiez l\'accès au dossier et réessayez.',
   'projectRun.repair': 'Corriger la commande',
+  'projectRun.restart': 'Redémarrer {name}',
   'projectRun.scanning': 'Recherche des points d’entrée…',
   'projectRun.analyzing': 'L’IA vérifie les points d’entrée et les commandes…',
   'projectRun.diagnosing': 'L’IA cherche la cause de l’échec…',

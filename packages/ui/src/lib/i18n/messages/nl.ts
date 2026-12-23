@@ -1646,6 +1646,7 @@ export const dict: LocaleDictionary = {
   'projectRun.empty': 'Geen uitvoerbare opdrachten gevonden.',
   'projectRun.failed': 'Projectanalyse mislukt. Controleer de toegang tot de map en probeer het opnieuw.',
   'projectRun.repair': 'Opdracht herstellen',
+  'projectRun.restart': '{name} opnieuw starten',
   'projectRun.scanning': 'Startpunten zoeken…',
   'projectRun.analyzing': 'AI controleert startpunten en opdrachten…',
   'projectRun.diagnosing': 'AI onderzoekt waarom de opdracht is mislukt…',

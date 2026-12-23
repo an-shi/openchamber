@@ -18,3 +18,8 @@ export type TerminalTab = {
   previewAutoOpened: boolean;
   previewUrlLocked: boolean;
 };
+
+export function commandTab(tab: TerminalTab | undefined) {
+  return tab?.mode === 'command' && tab.purpose.type === 'terminal'
+    && (!tab.terminalSessionId || tab.terminalSessionId === tab.id) ? tab : undefined;
+}

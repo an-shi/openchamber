@@ -405,7 +405,7 @@ describe('TerminalView project action tab indicator', () => {
     expect(readBufferContent('/repo', tabId)).toContain('terminalView.stream.processExitedMessage');
   });
 
-  test('a reply command whose server session vanished stays exited with its output and starts no shell', async () => {
+  const expectExitedCommand = async (code: 'SESSION_NOT_FOUND' | 'CLOSED') => {
     const store = useTerminalStore.getState();
     const tab = store.getDirectoryState('/repo')!.tabs.find((entry) => entry.label === 'Interactive')!;
     store.setTabSessionId('/repo', tab.id, 'srv-reply', { mode: 'command' });
@@ -413,7 +413,7 @@ describe('TerminalView project action tab indicator', () => {
     store.setActiveTab('/repo', tab.id);
     connectBehavior = (_sessionId, handlers) => {
       void Promise.resolve().then(() => {
-        handlers.onError?.(Object.assign(new Error('Terminal session not found'), { code: 'SESSION_NOT_FOUND' }), true);
+        handlers.onError?.(Object.assign(new Error('Terminal session ended'), { code }), true);
       });
       return { close: () => undefined };
     };
@@ -422,8 +422,12 @@ describe('TerminalView project action tab indicator', () => {
     const after = useTerminalStore.getState().getDirectoryState('/repo')!.tabs.find((entry) => entry.id === tab.id)!;
     expect(after).toMatchObject({ terminalSessionId: null, lifecycle: 'exited', mode: 'command' });
     expect(readBufferContent('/repo', tab.id)).toContain('reply output');
+    expect(host.textContent).not.toContain('terminalView.error.connectionFailed');
     expect(createSessionCalls).toEqual([]);
-  });
+  };
+
+  test('a missing command session keeps its output and starts no shell', () => expectExitedCommand('SESSION_NOT_FOUND'));
+  test('stopping a command keeps its output without a connection error', () => expectExitedCommand('CLOSED'));
 
   test('a project action that exits closes its tab too', async () => {
     const tabId = await exitActiveTab('Build');

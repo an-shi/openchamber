@@ -1650,6 +1650,7 @@ export const dict = {
   'projectRun.empty': 'No runnable commands found.',
   'projectRun.failed': 'Could not analyze the project. Check folder access and try again.',
   'projectRun.repair': 'Repair command',
+  'projectRun.restart': 'Restart {name}',
   'projectRun.scanning': 'Finding project entry points…',
   'projectRun.analyzing': 'AI is checking entry points and commands…',
   'projectRun.diagnosing': 'AI is checking why the command failed…',

@@ -1,38 +1,45 @@
 import React from 'react';
 import { Icon } from '@/components/icon/Icon';
 import { ContextPanelHeaderToolbar } from '@/components/layout/contextPanelHeaderSlot';
-import { toast } from '@/components/ui';
 import { Button } from '@/components/ui/button';
 import { ScrollableOverlay } from '@/components/ui/ScrollableOverlay';
 import { Spinner } from '@/components/ui/spinner';
+import { useCommandTerminalTab } from '@/hooks/useCommandTerminalTab';
 import { useProjectContextOwner } from '@/hooks/useProjectContextOwner';
 import { useQueueActionScope } from '@/hooks/useQueueActionScope';
-import { useRunInTerminal } from '@/hooks/useRunInTerminal';
 import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
 import { CHAT_DRAFT_PROJECT_ID } from '@/lib/chatDirectories';
 import { useI18n } from '@/lib/i18n';
-import { normalizePath } from '@/lib/pathNormalization';
+import { normalizePath, normalizeTerminalDirectory } from '@/lib/pathNormalization';
 import { captureRuntimeInstance, getRuntimeKey, subscribeRuntimeEndpointChanged } from '@/lib/runtime-switch';
 import { useTerminalStore } from '@/stores/useTerminalStore';
+import { commandTab, type TerminalTab } from '@/stores/terminalTab';
 import { useUIStore } from '@/stores/useUIStore';
 import { useSessionUIStore } from '@/sync/session-ui-store';
 import { analyzeCommands } from './analysis';
 import { ProjectRunActivity, type RunActivity } from './ProjectRunActivity';
-import { commandDirectory, commandKey, discoverProject, findProjectCommand, type ProjectCommand } from './discovery';
+import { useCommandControls } from './useCommandControls';
+import { commandDirectory, commandKey, discoverProject, type ProjectCommand } from './discovery';
+import { commandLabel } from './runCommand';
 import { commandEvidence, repairCommand } from './repair';
-import { projectRunScope, readAnalysis, readLogTabs, saveLogTab, type ProjectRunScope } from './savedAnalysis';
+import { projectRunScope, useSavedAnalysis, type ProjectRunScope } from './savedAnalysis';
 
 type Props = { directory: string; panelDirectory: string };
 
-export function ProjectRunView(props: Props) {
-  const { t } = useI18n();
-  const owner = useProjectContextOwner(props.directory);
+function useRunProject(directory: string) {
+  const owner = useProjectContextOwner(directory);
   const runtime = React.useSyncExternalStore(subscribeRuntimeEndpointChanged, getRuntimeKey, getRuntimeKey);
   const trees = useSessionUIStore((state) => state.availableWorktreesByProject.get(normalizePath(owner?.path) ?? ''));
-  if (!props.directory || !owner || owner.id === CHAT_DRAFT_PROJECT_ID) {
+  if (!directory || !owner || owner.id === CHAT_DRAFT_PROJECT_ID) return;
+  return projectRunScope(runtime, owner, directory, trees ?? []);
+}
+
+export function ProjectRunView(props: Props) {
+  const { t } = useI18n();
+  const project = useRunProject(props.directory);
+  if (!project) {
     return <p className="p-4 typography-ui-label text-muted-foreground">{t('projectRun.noProject')}</p>;
   }
-  const project = projectRunScope(runtime, owner, props.directory, trees ?? []);
   return <ProjectRunner key={project.key} project={project} panelDirectory={props.panelDirectory} />;
 }
 
@@ -40,17 +47,20 @@ function ProjectRunner({ project, panelDirectory }: { project: ProjectRunScope; 
   const { directory, key: storageKey } = project;
   const { t } = useI18n();
   const { files, terminal } = useRuntimeAPIs();
-  const { run, starting } = useRunInTerminal();
-  const [result, setResult] = React.useState(() => readAnalysis(storageKey));
+  const result = useSavedAnalysis(storageKey);
   const [activity, setActivity] = React.useState<RunActivity>();
-  const [checking, setChecking] = React.useState<string>();
-  const [logs, setLogs] = React.useState(() => readLogTabs(storageKey));
   const directoryLabel = React.useRef<HTMLDivElement>(null);
   const scope = useQueueActionScope(directory);
   const [current] = React.useState(() => captureRuntimeInstance());
 
+  const showTerminal = (cwd: string, tabId: string) => {
+    if (!current()) return;
+    useTerminalStore.getState().setActiveTab(cwd, tabId);
+    useUIStore.getState().openContextPanelTab(panelDirectory, { mode: 'terminal', targetDirectory: cwd });
+  };
+  const controls = useCommandControls(project, result, showTerminal);
   const analyzing = activity?.phase === 'scanning' || activity?.phase === 'analyzing' || activity?.phase === 'diagnosing';
-  const busy = analyzing || starting || !!checking;
+  const busy = analyzing || !!controls.pending;
 
   const analyze = async (failed?: ProjectCommand) => {
     const signal = scope.current;
@@ -66,54 +76,24 @@ function ProjectRunner({ project, panelDirectory }: { project: ProjectRunScope; 
     try {
       const [scan, evidence] = await Promise.all([
         discoverProject(files, directory, signal, (file) => update({ files: [...progress.files, file] })),
-        failed && commandEvidence(terminal, commandDirectory(directory, failed.folder), logs[commandKey(failed)], signal),
+        failed && commandEvidence(terminal, commandDirectory(directory, failed.folder), controls.logs[commandKey(failed)], signal),
       ]);
       if (signal.aborted || !current()) return;
       update({ phase: failed ? 'diagnosing' : 'analyzing', count: scan.commands.length, types: scan.types, evidence });
       if (failed && evidence) {
         const outcome = await repairCommand(scan, project, signal, failed, evidence);
         if (signal.aborted || !current()) return;
-        if (outcome.result) setResult(outcome.result);
         update({ phase: outcome.category, summary: outcome.advice, replacement: outcome.replacement });
       } else {
         const next = await analyzeCommands(scan, project, signal, (summary) => update({ summary }));
         if (signal.aborted || !current()) return;
-        setResult(next);
         update({ phase: 'analyzed', count: next.commands.length });
       }
     } catch {
       if (current() && !signal.aborted) {
-        setResult(readAnalysis(storageKey));
-        setLogs(readLogTabs(storageKey));
         update({ phase: 'failed' });
       }
     }
-  };
-
-  const showTerminal = (cwd: string, tabId: string) => {
-    if (!current()) return;
-    useTerminalStore.getState().setActiveTab(cwd, tabId);
-    useUIStore.getState().openContextPanelTab(panelDirectory, { mode: 'terminal', targetDirectory: cwd });
-  };
-
-  const start = async (item: ProjectCommand, key: string) => {
-    const signal = scope.current;
-    if (!result || !signal || signal.aborted || !current() || busy) return;
-    setChecking(key);
-    const scan = await discoverProject(files, directory, signal).catch(() => null);
-    if (signal.aborted || !current()) return;
-    setChecking(undefined);
-    const candidate = scan && findProjectCommand(scan, item);
-    if (!candidate) {
-      toast.error(t(scan ? 'projectRun.commandMissing' : 'projectRun.failed'));
-      return;
-    }
-    const cwd = commandDirectory(directory, candidate.folder);
-    const tabId = await run({ directory: cwd, command: candidate.command, shell: useUIStore.getState().terminalShell });
-    if (!tabId || signal.aborted || !current()) return;
-    useTerminalStore.getState().setTabLabel(cwd, tabId, commandLabel(item));
-    setLogs(saveLogTab(storageKey, result, key, tabId));
-    showTerminal(cwd, tabId);
   };
 
   return (
@@ -153,16 +133,8 @@ function ProjectRunner({ project, panelDirectory }: { project: ProjectRunScope; 
                       <div dir="auto" className="oc-ui-start-align truncate" title={label}>{label}</div>
                       <code dir="ltr" className="oc-ui-start-align block break-all typography-meta text-muted-foreground">{item.command}</code>
                     </div>
-                    {logs[key] && <LogButton cwd={cwd} tabId={logs[key]} name={commandLabel(item)} onClick={showTerminal} />}
-                    <Button size="xs" variant="ghost" disabled={busy} title={t('projectRun.repair')}
-                      aria-label={t('projectRun.repair') + ' · ' + commandLabel(item)} onClick={() => void analyze(item)}>
-                      {analyzing && activity.failed === item ? <Spinner className="size-4" /> : <Icon name="wrench" className="size-4" />}
-                    </Button>
-                    <Button size="xs" variant="ghost" disabled={busy}
-                      aria-label={t('projectActions.actions.runNamedAria', { name: commandLabel(item) })}
-                      title={t('markdownRenderer.code.actions.runInTerminalTitle')} onClick={() => void start(item, key)}>
-                      {checking === key ? <Spinner className="size-4" /> : <Icon name="play" className="size-4" />}
-                    </Button>
+                    <RowActions cwd={cwd} item={item} controls={controls} showTerminal={showTerminal}
+                      busy={busy} repairing={analyzing && activity.failed === item} repair={analyze} />
                   </div>
                 );
               })}
@@ -174,23 +146,87 @@ function ProjectRunner({ project, panelDirectory }: { project: ProjectRunScope; 
   );
 }
 
-function commandLabel(item: ProjectCommand) {
-  return item.folder ? item.folder + ' · ' + item.command : item.command;
-}
-
-function LogButton({ cwd, tabId, name, onClick }: {
-  cwd: string;
-  tabId: string;
-  name: string;
-  onClick: (cwd: string, tabId: string) => void;
+function CommandControls({ controls, item, running, toolbar, disabled }: {
+  controls: ReturnType<typeof useCommandControls>;
+  item: ProjectCommand;
+  running: boolean;
+  toolbar?: boolean;
+  disabled?: boolean;
 }) {
   const { t } = useI18n();
-  const lifecycle = useTerminalStore((state) => state.getDirectoryState(cwd)?.tabs.find((tab) => tab.id === tabId)?.lifecycle);
-  if (!lifecycle) return null;
+  const { pending, execute } = controls;
+  const name = commandLabel(item);
+  const action = running || toolbar ? 'restart' : 'run';
+  const title = action === 'restart' ? t('projectRun.restart', { name }) : t('projectActions.actions.runNamedAria', { name });
+  const stop = t('projectActions.actions.stopNamedAria', { name });
+  const waiting = pending?.command === commandKey(item) && pending.action;
+  return (
+    <>
+      <Button size="xs" variant="ghost" className="size-7 shrink-0 p-0" title={title} aria-label={title}
+        disabled={disabled || !!pending} onClick={() => void execute(action, item)}>
+        {waiting === action ? <Spinner className="size-4" /> :
+          <Icon name={action === 'restart' ? 'restart' : 'play'} className={action === 'restart' ? 'size-4 text-[var(--status-success)]' : 'size-4'} />}
+      </Button>
+      {running && (
+        <Button size="xs" variant="ghost" className="size-7 shrink-0 p-0 text-[var(--status-error-text)]" title={stop} aria-label={stop}
+          disabled={!!pending} onClick={() => void execute('stop', item)}>
+          {waiting === 'stop' ? <Spinner className="size-4" /> : <Icon name="stop" className="size-4" />}
+        </Button>
+      )}
+    </>
+  );
+}
+
+function RowActions({ cwd, item, controls, showTerminal, busy, repairing, repair }: {
+  cwd: string;
+  item: ProjectCommand;
+  controls: ReturnType<typeof useCommandControls>;
+  showTerminal: (cwd: string, tabId: string) => void;
+  busy: boolean;
+  repairing: boolean;
+  repair: (item: ProjectCommand) => void;
+}) {
+  const { t } = useI18n();
+  const tab = useCommandTerminalTab(cwd, controls.logs[commandKey(item)]);
+  const running = tab?.lifecycle === 'running';
+  const name = commandLabel(item);
   const label = t('projectRun.logs', { name });
   return (
-    <Button size="xs" variant="ghost" title={label} aria-label={label} onClick={() => onClick(cwd, tabId)}>
-      <Icon name="terminal-box" className={lifecycle === 'running' ? 'size-4 text-[var(--status-success)]' : 'size-4'} />
-    </Button>
+    <div className="flex items-center gap-1">
+      {tab && (
+        <Button size="xs" variant="ghost" className="size-7 p-0" title={label} aria-label={label} onClick={() => showTerminal(cwd, tab.id)}>
+          <Icon name="terminal-box" className={running ? 'size-4 text-[var(--status-success)]' : 'size-4'} />
+        </Button>
+      )}
+      {!running && (
+        <Button size="xs" variant="ghost" className="size-7 p-0" disabled={busy} title={t('projectRun.repair')}
+          aria-label={t('projectRun.repair') + ' · ' + name} onClick={() => repair(item)}>
+          {repairing ? <Spinner className="size-4" /> : <Icon name="wrench" className="size-4" />}
+        </Button>
+      )}
+      <CommandControls controls={controls} item={item} running={running} disabled={busy} />
+    </div>
   );
+}
+
+export function ProjectRunTerminalControls({ directory, cwd, tab, children }: {
+  directory: string;
+  cwd: string;
+  tab: TerminalTab;
+  children: React.ReactNode;
+}) {
+  const project = useRunProject(directory);
+  return project && commandTab(tab)
+    ? <TerminalActions key={project.key + tab.id} project={project} cwd={cwd} tab={tab}>{children}</TerminalActions>
+    : children;
+}
+
+function TerminalActions({ project, cwd, tab, children }: {
+  project: ProjectRunScope; cwd: string; tab: TerminalTab; children: React.ReactNode;
+}) {
+  const analysis = useSavedAnalysis(project.key);
+  const controls = useCommandControls(project, analysis);
+  const item = analysis?.commands.find((candidate) => controls.logs[commandKey(candidate)] === tab.id
+    && normalizeTerminalDirectory(commandDirectory(project.directory, candidate.folder)) === normalizeTerminalDirectory(cwd));
+  return item ? <CommandControls controls={controls} item={item} running={tab.lifecycle === 'running'} toolbar /> : children;
 }

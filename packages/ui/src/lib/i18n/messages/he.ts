@@ -1531,6 +1531,7 @@ export const dict = {
   'projectRun.empty': 'לא נמצאו פקודות להרצה.',
   'projectRun.failed': 'ניתוח הפרויקט נכשל. יש לבדוק את הרשאות הגישה לתיקייה ולנסות שוב.',
   'projectRun.repair': 'תיקון הפקודה',
+  'projectRun.restart': 'הפעלה מחדש של {name}',
   'projectRun.scanning': 'מתבצע חיפוש נקודות כניסה לפרויקט…',
   'projectRun.analyzing': 'הבינה המלאכותית בודקת את נקודות הכניסה והפקודות…',
   'projectRun.diagnosing': 'הבינה המלאכותית בודקת מדוע ההרצה נכשלה…',

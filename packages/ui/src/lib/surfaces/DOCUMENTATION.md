@@ -253,6 +253,24 @@ the fresh candidate to `useRunInTerminal`. The terminal owns the process and
 its output. Session storage keeps the latest tab ID for each command. The
 link appears only while that tab exists in the module directory.
 
+### Stop and restart
+
+The command row and its terminal toolbar share a pending operation for the
+project. Both use the linked tab ID, the module directory and the live terminal
+listing. A restored tab can look exited until the listing arrives. Run opens
+the existing terminal if that listing still shows a running command. The row
+only updates the lifecycle. Reattaching a session from a late listing would
+clear the stopped tab's buffer. Both surfaces follow the saved analysis so
+repairing a command also retires the old toolbar action.
+
+Stop reads a snapshot before closing the PTY because closing retires the
+server's scrollback. Inactive tabs can have stale output. If the snapshot is
+unavailable, the session stays open for retry. The tab keeps its output in
+memory. Restart checks the entry before stopping the service, then waits for
+that one PTY to close before launching the replacement. A failed launch leaves
+the old log available. The interactive shell restart endpoint cannot restart
+a command.
+
 ### Why repair reads one terminal snapshot
 
 After a reload the terminal tab can exist before its scrollback is loaded.

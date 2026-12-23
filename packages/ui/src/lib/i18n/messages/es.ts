@@ -1641,6 +1641,7 @@ export const dict: Record<I18nKey, string> = {
   'projectRun.empty': 'No se encontraron comandos ejecutables.',
   'projectRun.failed': 'No se pudo analizar el proyecto. Comprueba el acceso a la carpeta e inténtalo de nuevo.',
   'projectRun.repair': 'Corregir comando',
+  'projectRun.restart': 'Reiniciar {name}',
   'projectRun.scanning': 'Buscando puntos de entrada…',
   'projectRun.analyzing': 'La IA está comprobando las entradas y los comandos…',
   'projectRun.diagnosing': 'La IA está analizando la causa del fallo…',

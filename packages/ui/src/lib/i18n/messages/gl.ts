@@ -1642,6 +1642,7 @@ export const dict: LocaleDictionary = {
   'projectRun.empty': 'Non se atoparon ordes executables.',
   'projectRun.failed': 'Non se puido analizar o proxecto. Comproba o acceso ao cartafol e téntao de novo.',
   'projectRun.repair': 'Corrixir comando',
+  'projectRun.restart': 'Reiniciar {name}',
   'projectRun.scanning': 'Buscando puntos de entrada…',
   'projectRun.analyzing': 'A IA está a comprobar as entradas e os comandos…',
   'projectRun.diagnosing': 'A IA está a analizar a causa do fallo…',

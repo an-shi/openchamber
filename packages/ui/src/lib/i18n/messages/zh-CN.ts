@@ -1651,6 +1651,7 @@ export const dict: Record<I18nKey, string> = {
   'projectRun.empty': '未找到可运行的命令。',
   'projectRun.failed': '分析失败，请检查目录访问权限后重试。',
   'projectRun.repair': '修复命令',
+  'projectRun.restart': '重启 {name}',
   'projectRun.scanning': '正在查找项目入口…',
   'projectRun.analyzing': 'AI 正在核对入口和运行命令…',
   'projectRun.diagnosing': 'AI 正在分析运行失败的原因…',

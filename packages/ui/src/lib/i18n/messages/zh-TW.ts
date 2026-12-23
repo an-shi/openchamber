@@ -1670,6 +1670,7 @@ export const dict: Record<I18nKey, string> = {
   'projectRun.empty': '找不到可執行的指令。',
   'projectRun.failed': '分析失敗，請檢查資料夾存取權限後重試。',
   'projectRun.repair': '修復指令',
+  'projectRun.restart': '重新啟動 {name}',
   'projectRun.scanning': '正在尋找專案進入點…',
   'projectRun.analyzing': 'AI 正在核對進入點與執行指令…',
   'projectRun.diagnosing': 'AI 正在分析執行失敗的原因…',

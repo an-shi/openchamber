@@ -2029,6 +2029,7 @@ export const dict: Record<I18nKey, string> = {
   'projectRun.empty': 'Nie znaleziono poleceń do uruchomienia.',
   'projectRun.failed': 'Nie udało się przeanalizować projektu. Sprawdź dostęp do folderu i spróbuj ponownie.',
   'projectRun.repair': 'Napraw polecenie',
+  'projectRun.restart': 'Uruchom ponownie {name}',
   'projectRun.scanning': 'Wyszukiwanie punktów wejścia…',
   'projectRun.analyzing': 'AI sprawdza punkty wejścia i polecenia…',
   'projectRun.diagnosing': 'AI analizuje przyczynę błędu…',

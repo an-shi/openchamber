@@ -3725,6 +3725,7 @@ export const dict = {
   'projectRun.empty': 'Keine ausführbaren Befehle gefunden.',
   'projectRun.failed': 'Projektanalyse fehlgeschlagen. Prüfe den Ordnerzugriff und versuche es erneut.',
   'projectRun.repair': 'Befehl reparieren',
+  'projectRun.restart': '{name} neu starten',
   'projectRun.scanning': 'Einstiegspunkte werden gesucht…',
   'projectRun.analyzing': 'KI prüft Einstiegspunkte und Befehle…',
   'projectRun.diagnosing': 'KI untersucht den Fehler…',

@@ -1647,6 +1647,7 @@ export const dict: Record<I18nKey, string> = {
   'projectRun.empty': '実行可能なコマンドが見つかりません。',
   'projectRun.failed': '解析できませんでした。フォルダーのアクセス権を確認して再試行してください。',
   'projectRun.repair': 'コマンドを修正',
+  'projectRun.restart': '{name} を再起動',
   'projectRun.scanning': 'プロジェクトのエントリーポイントを検索中…',
   'projectRun.analyzing': 'AI がエントリーポイントとコマンドを確認中…',
   'projectRun.diagnosing': 'AI が実行失敗の原因を分析中…',

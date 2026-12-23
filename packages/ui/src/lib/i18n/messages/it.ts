@@ -3719,6 +3719,7 @@ export const dict = {
   'projectRun.empty': 'Nessun comando eseguibile trovato.',
   'projectRun.failed': 'Impossibile analizzare il progetto. Verifica l\'accesso alla cartella e riprova.',
   'projectRun.repair': 'Correggi comando',
+  'projectRun.restart': 'Riavvia {name}',
   'projectRun.scanning': 'Ricerca dei punti di ingresso…',
   'projectRun.analyzing': 'L’IA verifica i punti di ingresso e i comandi…',
   'projectRun.diagnosing': 'L’IA analizza la causa dell’errore…',

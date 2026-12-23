@@ -4,6 +4,7 @@ import { useSessionUIStore } from '@/sync/session-ui-store';
 import { ACTIVE_PROJECT_ACTION_LIFECYCLES, useTerminalStore } from '@/stores/useTerminalStore';
 import { Spinner } from '@/components/ui/spinner';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
+import { TerminalRunControls } from '@/components/terminal/TerminalRunControls';
 import { useDraftRemoteTarget } from '@/lib/locations/useDraftRemoteTarget';
 import { panelContentDirectory } from '@/lib/spaces/space-creation-requests';
 import { SpacePreparing } from '@/components/session/spaces/SpacePreparing';
@@ -47,6 +48,7 @@ import { useTerminalSelectionForChat } from '@/hooks/useTerminalSelectionForChat
 
 type TerminalViewProps = {
     visible?: boolean;
+    projectDirectory?: string;
     directory?: string | null;
     onLastTabClosed?: () => void;
 };
@@ -108,7 +110,7 @@ const TerminalTabIcon: React.FC<{ iconName: IconName; active: boolean }> = ({ ic
     active ? <Spinner className="h-4 w-4 text-muted-foreground" /> : <Icon name={iconName} className="h-4 w-4" />
 );
 
-export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, onLastTabClosed }) => {
+export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, projectDirectory, onLastTabClosed }) => {
     const { t } = useI18n();
     const { terminal, runtime, clipboard } = useRuntimeAPIs();
     const { currentTheme } = useThemeSystem();
@@ -521,9 +523,9 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
                         }
 
                         setIsReconnectPending(false);
-                        if (error.code === 'SESSION_NOT_FOUND') {
+                        if (error.code === 'SESSION_NOT_FOUND' || error.code === 'CLOSED') {
                             const currentTab = useTerminalStore.getState().getDirectoryState(directory)?.tabs.find((tab) => tab.id === tabId);
-                            if (currentTab?.purpose.type !== 'project-action') {
+                            if (currentTab?.purpose.type !== 'project-action' && (error.code === 'SESSION_NOT_FOUND' || currentTab?.mode === 'command')) {
                                 setConnectionError(null);
                                 setIsFatalError(false);
                                 setConnecting(directory, tabId, false);
@@ -1319,11 +1321,8 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
                         />
 
                         <div className="flex shrink-0 items-center gap-1 overflow-visible">
-                            <ButtonTooltip label={t('terminalView.actions.restart')} side="bottom">
-                                <Button type="button" size="xs" variant="ghost" className="h-7 w-7 p-0" onClick={() => void handleRestart()} disabled={isRestarting || isActionTab || activeTab?.mode === 'command'} aria-label={t('terminalView.actions.restart')}>
-                                    <Icon name="restart" className="h-4 w-4" />
-                                </Button>
-                            </ButtonTooltip>
+                            <TerminalRunControls directory={projectDirectory} cwd={terminalDirectory} tab={activeTab}
+                                restarting={isRestarting} onRestart={handleRestart} />
                             <ButtonTooltip label={t('terminalView.actions.attachSelection')} side="bottom">
                                 <Button
                                     type="button"

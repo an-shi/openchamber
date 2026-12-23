@@ -600,6 +600,7 @@ export const ContextSurfacePanes: React.FC<{ fileWorkspace?: FileWorkspace }> = 
             <ZoneSurfaceDragContext.Provider value={terminalDragOut}>
               {folderGonePane && !terminalTab.targetDirectory ? folderGonePane : <MemoTerminalView
                 visible={terminalZone.isOpen && terminalZone.activeTab?.mode === 'terminal'}
+                projectDirectory={contentDirectory}
                 directory={terminalTab.targetDirectory}
                 onLastTabClosed={handleLastTerminalTabClosed}
               />}
