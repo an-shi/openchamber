@@ -2,7 +2,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import type { FileWorkspace } from '@/hooks/useFileWorkspace';
 import { EditorPaneToggles } from './EditorTreeColumn';
-import { ReceivedPagesTab } from '@/components/chat/sharePages/received/ReceivedPagesTab';
+import { PagesTab } from '@/components/chat/sharePages/inbox/PagesTab';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatShortcutForDisplay } from '@/lib/shortcuts';
 
@@ -908,7 +908,7 @@ export const ContextPanel: React.FC<{
             : activeTab?.mode === 'workflows'
                 ? <ContextPanelHeaderSlotProvider value={headerSlotEl}><WorkflowsPanel directory={effectiveDirectory || null} /></ContextPanelHeaderSlotProvider>
             : activeTab?.mode === 'pages' && !activeTab.targetPath
-                ? <ReceivedPagesTab />
+                ? <PagesTab />
         : null;
 
   const panelStyle: React.CSSProperties | undefined = variant === 'center'
