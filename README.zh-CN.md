@@ -4,7 +4,7 @@
 
 这个 [OpenChamber](https://github.com/openchamber/openchamber) 个人分支把项目文件树放进了会话侧边栏。点开文件，代码就铺满主工作区，标签排在窗口顶部。Git 面板支持按代码块提交、修正上次提交，以及跨分支查找文件的修改记录。
 
-[文件工作区](#文件工作区) · [选择提交内容](#选择提交内容) · [修正上次提交](#修正上次提交) · [提交日志](#提交日志)
+[文件工作区](#文件工作区) · [选择提交内容](#选择提交内容) · [修正上次提交](#修正上次提交) · [提交日志](#提交日志) · [项目运行面板](#项目运行面板) · [CLI 升级](#cli-升级)
 
 ## 文件工作区
 
@@ -98,3 +98,28 @@
 在图谱中搜索会突出显示已加载的匹配提交。按 <kbd>Enter</kbd> 跳到下一条，按 <kbd>Shift</kbd> + <kbd>Enter</kbd> 回到上一条。切回 **列表** 后，原来的分支和筛选条件会恢复。
 
 截图来自 `personal` 分支。[Windows 2.10.2 安装包](https://github.com/an-shi/openchamber/releases/tag/personal-2.10.2-561958d52) 发布较早，尚未包含 **列表** 与 **图谱** 的切换功能。
+
+## 项目运行面板
+
+在右侧工具栏打开 **项目运行**，点击 **分析项目**。AI 根据文件名和脚本名查找启动、测试、构建与打包命令。AI 不可用时，面板会列出本地检测到的命令。
+
+<img src="docs/references/personal/run-zh-CN.png" width="680" alt="项目运行面板在本地识别出 React 项目的 4 条命令，dev 任务正在运行">
+
+检查命令后再运行。点击运行中任务旁的终端图标即可查看输出。在面板和终端中都可以重启或停止任务。
+
+<img src="docs/references/personal/run-output.png" width="640" alt="npm run dev 的终端输出显示 Relay Desk 正在监听 src 目录的变化，顶部有重启和停止按钮">
+
+命令失败时，点击 **修复命令** 查看诊断结果。如果 AI 更新了命令，检查后再手动运行。
+
+## CLI 升级
+
+![CLI 列出模型操作并显示 models.search 的输入字段](docs/references/personal/cli-actions.png)
+
+用 `control list` 离线查看可用操作，按名称前缀筛选。启动 OpenChamber 后，用 `control call` 传入 JSON 参数。下面的命令先列出模型搜索操作，再查询当前目录下最多 5 个可用模型。
+
+```sh
+openchamber control list models.search --json
+openchamber control call models.search --input '{"limit":5}' --json
+```
+
+脚本可以用 `--input-stdin` 从标准输入读取 JSON。参见 [PowerShell 创建会话示例](packages/web/README.md#delegate-work-from-another-local-coding-agent)。

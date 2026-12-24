@@ -4,7 +4,7 @@ English · [简体中文](README.zh-CN.md) · [Windows x64 releases](https://git
 
 This fork of [OpenChamber](https://github.com/openchamber/openchamber) puts the active project’s files beside your sessions and gives the editor the full workspace. Its Git panel lets you commit part of a file, amend the last commit and trace a change across branches.
 
-[Files](#file-workspace) · [Staging](#selective-commits) · [Amend](#amend-the-last-commit) · [History](#commit-history)
+[Files](#file-workspace) · [Staging](#selective-commits) · [Amend](#amend-the-last-commit) · [History](#commit-history) · [Run project](#run-project) · [CLI actions](#cli-actions)
 
 ## File workspace
 
@@ -98,3 +98,28 @@ Switch to **Graph** to see how branches diverge and merge. Select a commit to in
 Graph search highlights matches among the loaded commits. Use <kbd>Enter</kbd> and <kbd>Shift</kbd> + <kbd>Enter</kbd> to move between matches. Switch back to **List** to restore your branch and filters.
 
 These screenshots show the `personal` branch. The [2.10.2 Windows release](https://github.com/an-shi/openchamber/releases/tag/personal-2.10.2-561958d52) predates the **List** and **Graph** switch.
+
+## Run project
+
+Open **Run project** from the right toolbar and select **Analyze**. AI uses file and script names to find commands for starting, testing, building and packaging the project. If AI is unavailable, the panel lists commands it finds locally.
+
+<img src="docs/references/personal/run-en.png" width="680" alt="Run project lists 4 locally detected commands for a React project. The dev task is running.">
+
+Review a command before running it. Select the terminal icon next to a running task to see its output. You can restart or stop the task from either the panel or the terminal.
+
+<img src="docs/references/personal/run-output.png" width="640" alt="The npm run dev terminal shows Relay Desk watching for changes in src, with restart and stop controls in the toolbar.">
+
+If a command fails, select **Repair command** to diagnose the failure. Review any updated command before running it again.
+
+## CLI actions
+
+![CLI output listing model actions and the input fields for models.search](docs/references/personal/cli-actions.png)
+
+Use `control list` offline to find actions by name prefix. With OpenChamber running, use `control call` to pass JSON arguments. These commands list the model search action and request up to 5 models available in the current directory.
+
+```sh
+openchamber control list models.search --json
+openchamber control call models.search --input '{"limit":5}' --json
+```
+
+Use `--input-stdin` to read JSON from a script. See the [PowerShell example for creating a session](packages/web/README.md#delegate-work-from-another-local-coding-agent).
