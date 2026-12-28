@@ -51,6 +51,10 @@ export function usePerRepository<Value>(): [(directory: string | null | undefine
   return [valueOf, setIn];
 }
 
+export function useCommitDraft(directory: string | null | undefined): Draft {
+  return React.useSyncExternalStore(subscribeGitViewSnapshots, () => draftOf(directory));
+}
+
 export function useCommitBox(options: {
   directory: string | null | undefined;
   branch?: string | null;
@@ -74,7 +78,6 @@ export function useCommitBox(options: {
     fetchLog: state.fetchLog,
     bumpIndexRevision: state.bumpIndexRevision,
   })));
-  const draft = React.useSyncExternalStore(subscribeGitViewSnapshots, () => draftOf(directory));
   const [committingIn, setCommittingIn] = usePerRepository<CommitKind>();
   const [generatingIn, setGeneratingIn] = usePerRepository<true>();
   const confirmation = useConfirmDialog();
@@ -240,12 +243,10 @@ export function useCommitBox(options: {
   };
 
   return {
-    amending: Boolean(amend),
+    amendMessage: amend?.message,
     readingHead: Boolean(readingIn(amendKey)),
     toggleAmend: branch && git.getGitLog && git.createGitCommit ? toggleAmend : undefined,
     confirmation: confirmation.dialog,
-    commitMessage: amend?.message ?? draft.commitMessage,
-    generatedHighlights: amend ? NO_DRAFT.generatedHighlights : draft.generatedHighlights,
     setCommitMessage,
     clearGeneratedHighlights,
     commitAction: committingIn(directory),

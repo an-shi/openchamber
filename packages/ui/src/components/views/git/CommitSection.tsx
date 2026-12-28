@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonFeedback } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { CommitInput } from './CommitInput';
 import { AIHighlightsBox } from './AIHighlightsBox';
@@ -9,17 +9,19 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Icon } from "@/components/icon/Icon";
 import { useI18n } from '@/lib/i18n';
 import { useGitPanelInSpace } from '@/lib/spaces/useGitPanelInSpace';
+import { useCommitDraft } from './useCommitBox';
+import { ROW_ACTION_CLASS } from './rowAction';
+import { cn } from '@/lib/utils';
 
 type CommitAction = 'commit' | 'commitAndPush' | null;
 
 interface CommitSectionProps {
+  directory: string | null | undefined;
   stagedCount: number;
-  amending?: boolean;
+  amendMessage?: string;
   readingHead?: boolean;
   onToggleAmend?: () => void;
-  commitMessage: string;
   onCommitMessageChange: (value: string) => void;
-  generatedHighlights: string[];
   onInsertHighlights: (highlights: string[]) => void;
   onGenerateMessage: () => void;
   isGeneratingMessage: boolean;
@@ -35,13 +37,12 @@ interface CommitSectionProps {
 }
 
 export const CommitSection: React.FC<CommitSectionProps> = ({
+  directory,
   stagedCount,
-  amending = false,
+  amendMessage,
   readingHead = false,
   onToggleAmend,
-  commitMessage,
   onCommitMessageChange,
-  generatedHighlights,
   onInsertHighlights,
   onGenerateMessage,
   isGeneratingMessage,
@@ -56,6 +57,10 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
   repositoryName = null,
 }) => {
   const { t } = useI18n();
+  const draft = useCommitDraft(directory);
+  const amending = amendMessage !== undefined;
+  const commitMessage = amendMessage ?? draft.commitMessage;
+  const generatedHighlights = amending ? [] : draft.generatedHighlights;
   const title = repositoryName ? t('gitView.commit.titleInRepository', { name: repositoryName }) : t('gitView.commit.title');
   const hasStagedFiles = stagedCount > 0;
   const canCommit = commitMessage.trim() && (hasStagedFiles || amending) && !readingHead && commitAction === null && !hasPendingIndexMutation;
@@ -82,7 +87,7 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
   if (isMobile && !formFocused && !hasStagedFiles && !commitMessage.trim() && generatedHighlights.length === 0) {
     return (
       <section className="flex items-baseline gap-2">
-        <h3 className="min-w-0 max-w-[70%] shrink-0 truncate typography-ui-header font-semibold text-foreground">{title}</h3>
+        <h3 className="min-w-0 max-w-[70%] shrink-0 truncate typography-ui-header font-medium text-[var(--oc-text-intermediate)]">{title}</h3>
         <span className="min-w-0 truncate typography-meta text-muted-foreground">{t('gitView.commit.stageFilesHint')}</span>
       </section>
     );
@@ -98,16 +103,16 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
       <button
         type="button"
         onClick={() => setCollapsePreference('open')}
-        className="flex w-full items-center gap-2 py-2 text-start text-muted-foreground transition-colors hover:text-foreground"
+        className="oc-control-focus group flex w-full items-center gap-2 rounded-md py-2 text-start text-muted-foreground outline-none"
         aria-expanded={false}
       >
-        <span className="min-w-0 shrink truncate typography-ui-header font-semibold text-foreground">{title}</span>
+        <span className="min-w-0 shrink truncate typography-ui-header font-medium text-[var(--oc-text-intermediate)] transition-colors group-hover:text-foreground">{title}</span>
         <span className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">
           {hasStagedFiles
             ? t('gitView.commit.stagedCountSummary', { count: stagedCount })
             : t('gitView.commit.stageFilesHint')}
         </span>
-        <Icon name="arrow-up-s" className="size-4 shrink-0 opacity-70" />
+        <Icon name="arrow-up-s" className="size-4 shrink-0 transition-colors group-hover:text-foreground" />
       </button>
     );
   }
@@ -123,7 +128,7 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFormFocused(false); }}
     >
       <div className={headerClassName}>
-        <h3 className="min-w-0 shrink truncate typography-ui-header font-semibold text-foreground">{title}</h3>
+        <h3 className="min-w-0 shrink truncate typography-ui-header font-medium text-[var(--oc-text-intermediate)]">{title}</h3>
         <span className="min-w-0 flex-1 truncate typography-meta text-muted-foreground">
           {hasStagedFiles ? t('gitView.commit.stagedCountSummary', { count: stagedCount })
             : amending ? null : t(isMobile ? 'gitView.commit.stageFilesHint' : 'gitView.commit.selectFilesHint')}
@@ -139,7 +144,7 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
           <button
             type="button"
             onClick={() => setCollapsePreference('collapsed')}
-            className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-interactive-hover hover:text-foreground"
+            className={cn(ROW_ACTION_CLASS, 'size-6')}
             aria-label={t('gitView.commit.collapseAria')}
           >
             <Icon name="arrow-down-s" className="size-4" />
@@ -193,13 +198,14 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
                 stagedCount === 0
               }
               type="button"
+              aria-busy={isGeneratingMessage}
               aria-label={t('gitView.commit.generateAria')}
               className="commit-actions__btn"
             >
               {isGeneratingMessage ? (
                 <Icon name="loader-4" className="size-4 animate-spin" />
               ) : (
-                <Icon name="ai-generate-2" className="size-4 text-primary" />
+                <Icon name="ai-generate-2" className="size-4" />
               )}
               <span className="commit-actions__label">{t('gitView.commit.generate')}</span>
             </Button>
@@ -214,19 +220,13 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
               onClick={(event) => onCommit(event.currentTarget)}
               disabled={!canCommit || isGeneratingMessage}
               className="commit-actions__btn gap-1 whitespace-nowrap"
-              aria-label={t('gitView.commit.commitAria')}
+              aria-busy={commitAction === 'commit'}
+              aria-label={commitAction === 'commit' ? t('gitView.commit.committing') : t('gitView.commit.commitAria')}
             >
-              {commitAction === 'commit' ? (
-                <>
-                  <Icon name="loader-4" className="size-4 animate-spin" />
-                  <span className="commit-actions__label">{t('gitView.commit.committing')}</span>
-                </>
-              ) : (
-                <>
-                  <Icon name="git-commit" className="size-4 @[12rem]/commit-actions:hidden @[20rem]/commit-actions:block" />
-                  <span className="hidden @[12rem]/commit-actions:inline">{t('gitView.commit.commit')}</span>
-                </>
-              )}
+              <ButtonFeedback state={commitAction === 'commit' ? 'pending' : null}>
+                <Icon name="git-commit" className="size-4 @[12rem]/commit-actions:hidden @[20rem]/commit-actions:block" />
+                <span className="hidden @[12rem]/commit-actions:inline">{t('gitView.commit.commit')}</span>
+              </ButtonFeedback>
             </Button>
           </ButtonTooltip>
 
@@ -239,7 +239,8 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
                   onClick={(event) => onCommitAndPush(event.currentTarget)}
                   disabled={!canCommit || isGeneratingMessage || networkOperationBlocked}
                   className="h-7 w-7 p-0"
-                  aria-label={t('gitView.commit.pushAria')}
+                  aria-busy={commitAction === 'commitAndPush'}
+                  aria-label={commitAction === 'commitAndPush' ? t('gitView.commit.pushing') : t('gitView.commit.pushAria')}
                 >
                   {commitAction === 'commitAndPush' ? (
                     <Icon name="loader-4" className="size-4 animate-spin" />
@@ -260,19 +261,13 @@ export const CommitSection: React.FC<CommitSectionProps> = ({
                 onClick={(event) => onCommitAndPush(event.currentTarget)}
                 disabled={!canCommit || isGeneratingMessage || networkOperationBlocked}
                 className="commit-actions__btn min-w-0 gap-1"
-                aria-label={t('gitView.commit.pushSelection')}
+                aria-busy={commitAction === 'commitAndPush'}
+                aria-label={commitAction === 'commitAndPush' ? t('gitView.commit.pushingSelection') : t('gitView.commit.pushSelection')}
               >
-                {commitAction === 'commitAndPush' ? (
-                  <>
-                    <Icon name="loader-4" className="size-4 animate-spin" />
-                    <span className="commit-actions__label commit-actions__label--push">{t('gitView.commit.pushingSelection')}</span>
-                  </>
-                ) : (
-                  <>
-                    <Icon name="arrow-up" className="size-3.5 @[15rem]/commit-actions:hidden @[20rem]/commit-actions:block" />
-                    <span className="hidden @[15rem]/commit-actions:inline truncate">{t('gitView.commit.pushSelection')}</span>
-                  </>
-                )}
+                <ButtonFeedback state={commitAction === 'commitAndPush' ? 'pending' : null}>
+                  <Icon name="arrow-up" className="size-3.5 @[15rem]/commit-actions:hidden @[20rem]/commit-actions:block" />
+                  <span className="hidden @[15rem]/commit-actions:inline truncate">{t('gitView.commit.pushSelection')}</span>
+                </ButtonFeedback>
               </Button>
             </ButtonTooltip>
           )}

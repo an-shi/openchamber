@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonFeedback } from '@/components/ui/button';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -33,6 +33,7 @@ import type { GitLogEntry } from '@/lib/api/types';
 import type { CommitActionsController } from './useCommitActions';
 import { layoutCommitGraph, trackColor } from './commitGraph';
 import { CommitGraphRow } from './CommitGraphRow';
+import { ROW_ACTION_CLASS } from './rowAction';
 
 function highlightTrack(list: HTMLUListElement, track: string | null) {
   const previous = list.dataset.highlight;
@@ -147,7 +148,7 @@ export const CommitActionsDropdown: React.FC<{
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   disabled={disabled}
-                  className="text-[var(--status-error)]"
+                  variant="destructive"
                   onSelect={() => actions.reset(entry, 'hard')}
                 >
                   {t('gitView.history.actions.resetHard')}
@@ -286,7 +287,7 @@ export const CommitListPanel: React.FC<CommitListPanelProps> = ({
                 type="button"
                 onClick={() => setSearch('')}
                 aria-label={t('gitView.history.actions.cancelButton')}
-                className="absolute inset-e-1.5 flex size-5 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                className={cn(ROW_ACTION_CLASS, 'absolute inset-e-1.5 size-5')}
               >
                 <Icon name="close" className="size-3.5" />
               </button>
@@ -367,7 +368,7 @@ export const CommitListPanel: React.FC<CommitListPanelProps> = ({
                             onFocused?.();
                           } : undefined}
                           className={cn(
-                            'relative flex w-full min-w-0 rounded-md text-start transition-colors',
+                            'oc-control-focus relative flex w-full min-w-0 rounded-md text-start outline-none transition-colors',
                             graphMode ? 'flex-col gap-0.5 px-2.5 py-2' : 'h-11 items-center gap-2 px-1.5 @[31rem]:h-8',
                             matches && !matches.has(entry) && '[&>div]:opacity-40 hover:[&>div]:opacity-100',
                             isSelected
@@ -449,7 +450,7 @@ export const CommitListPanel: React.FC<CommitListPanelProps> = ({
                       </ContextMenuTrigger>
                       <ContextMenuContent className="min-w-44">
                         <ContextMenuItem onClick={() => actions.copySha(entry)}>
-                          <Icon name="file-copy" className="me-2 size-4" />
+                          <Icon name="file-copy" className="size-4" />
                           {t('gitView.history.copySha')}
                         </ContextMenuItem>
                         {actions.canMutate && (actions.hasCheckout || actions.hasCreateBranch || actions.hasCherryPick || actions.hasRevert) ? (
@@ -493,7 +494,7 @@ export const CommitListPanel: React.FC<CommitListPanelProps> = ({
                                 </ContextMenuItem>
                                 <ContextMenuItem
                                   disabled={disabled}
-                                  className="text-[var(--status-error)]"
+                                  data-variant="destructive"
                                   onClick={() => actions.reset(entry, 'hard')}
                                 >
                                   {t('gitView.history.actions.resetHard')}
@@ -517,16 +518,10 @@ export const CommitListPanel: React.FC<CommitListPanelProps> = ({
                 size="xs"
                 onClick={onLoadMore}
                 disabled={loading}
-                className="px-3 text-muted-foreground hover:text-foreground"
+                aria-busy={loading}
+                className="px-3"
               >
-                {loading ? (
-                  <span className="flex items-center gap-1">
-                    <Icon name="loader-4" className="size-3 animate-spin" />
-                    {t('gitView.history.loadingMore')}
-                  </span>
-                ) : (
-                  t('gitView.history.loadMore')
-                )}
+                <ButtonFeedback state={loading ? 'pending' : null}>{t('gitView.history.loadMore')}</ButtonFeedback>
               </Button>
             </div>
           ) : null}

@@ -104,7 +104,7 @@ function shouldWarnForTunnelProfileFile() {
 }
 
 function ensureTunnelProfilesMigrated() {
-  return ensureTunnelProfilesMigratedBase({ shouldWarn: shouldWarnForTunnelProfileFile() });
+  return ensureTunnelProfilesMigratedBase({ shouldWarn: shouldWarnForTunnelProfileFile(), dryRun: activeCommandOptions?.dryRun === true });
 }
 
 const HAS_PLAIN_FLAG = process.argv.includes('--plain');
@@ -268,7 +268,7 @@ const commands = {
 };
 
 function isCommandName(name: string): name is keyof typeof commands {
-  return name in commands;
+  return Object.hasOwn(commands, name);
 }
 
 async function main() {
@@ -360,6 +360,11 @@ async function main() {
   if (command === 'control') {
     if (controlAction === 'help') showControlHelp();
     else await controlCommand(options, controlAction, parsed.controlName);
+    return;
+  }
+
+  if (command === 'stop') {
+    if (!(await commands.stop(options))) process.exitCode = EXIT_CODE.GENERAL_ERROR;
     return;
   }
 

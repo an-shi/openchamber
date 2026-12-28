@@ -29,7 +29,11 @@ export const HunkActions = React.memo<HunkActionsProps>(function HunkActions({
   const actions: HunkDiffAction[] = staged ? ['unstage'] : ['stage', 'discard'];
   return (
     <div className="pointer-events-none absolute inset-e-3 z-20" style={{ top: 'var(--oc-hunk-action-offset, 0.25rem)' }} data-hunk-actions={index}>
-      <div className="pointer-events-auto flex items-center gap-0.5 rounded-md bg-surface-elevated shadow-sm" onPointerDown={(event) => event.stopPropagation()}>
+      <div className={cn(
+        'pointer-events-auto transition-opacity',
+        !(revealed || busyHunk?.index === index) && 'opacity-0 hover:opacity-100 has-[:focus-visible]:opacity-100 [@media(hover:none)]:opacity-100',
+      )}>
+      <div className="oc-surface-floating oc-glass-floating flex items-center gap-0.5 rounded-md p-0.5" onPointerDown={(event) => event.stopPropagation()}>
         {actions.map((action) => {
           const label = t(action === 'stage' ? 'diffView.hunk.stageTitle'
             : action === 'unstage' ? 'diffView.hunk.unstageTitle' : 'diffView.hunk.discardTitle', { index: index + 1 });
@@ -47,13 +51,10 @@ export const HunkActions = React.memo<HunkActionsProps>(function HunkActions({
                     <Button
                       variant="ghost"
                       size="xs"
-                      className={cn(
-                        'size-6 p-0 transition-colors hover:text-[var(--status-error)]',
-                        revealed || busy ? 'text-[var(--status-error)]' : 'text-muted-foreground',
-                      )}
+                      className="w-6 px-0 text-[var(--error-text)] hover:text-[var(--error-text)] has-[>svg]:px-0"
                       disabled={disabled || busyHunk !== null}
+                      aria-busy={busy}
                       aria-label={label}
-                      onPointerDown={(event) => event.stopPropagation()}
                       onClick={(event) => {
                         event.stopPropagation();
                         onAction(index, action);
@@ -68,6 +69,7 @@ export const HunkActions = React.memo<HunkActionsProps>(function HunkActions({
             </Tooltip>
           );
         })}
+      </div>
       </div>
     </div>
   );

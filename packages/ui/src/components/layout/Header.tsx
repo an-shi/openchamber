@@ -25,7 +25,7 @@ import { useOpenProjectLabel } from '@/components/session/useOpenProjectLabel';
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { useGitBranchLabel } from '@/stores/useGitStore';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
-import { archiveUndoToastOptions, collectSessionSubtreeIds } from '@/components/session/sidebar/sessions/sessionSubtreeActions';
+import { archiveUndoToastOptions, collectSessionSubtreeIds, deleteSessionsAfterUndo } from '@/components/session/sidebar/sessions/sessionSubtreeActions';
 import { streamPerfCount } from '@/stores/utils/streamDebug';
 
 import { useDesktopWindowControlsLayout } from '@/hooks/useDesktopWindowControlsLayout';
@@ -402,9 +402,8 @@ export const Header: React.FC<{ fileHeaderRef?: React.Ref<HTMLDivElement>; files
     const ids = [sessionId, ...collectSessionSubtreeIds(sessionId, [], action === 'delete')];
     const reopenId = useSessionUIStore.getState().currentSessionId === sessionId ? sessionId : null;
     if (action === 'delete') {
-      const { failedIds } = await deleteSessions(ids);
-      if (failedIds.length > 0) toast.error(t('sessions.sidebar.session.delete.error'));
-      else toast.success(t('sessions.sidebar.session.delete.success'));
+      const result = await deleteSessionsAfterUndo({ ids, message: t('sessions.sidebar.session.delete.success'), remove: deleteSessions }, t);
+      if (result && result.failedIds.length > 0) toast.error(t('sessions.sidebar.session.delete.error'));
       return;
     }
     const { archivedIds, failedIds } = await archiveSessions(ids);
@@ -802,7 +801,7 @@ export const Header: React.FC<{ fileHeaderRef?: React.Ref<HTMLDivElement>; files
             {isCurrentSessionAiRenaming ? <Icon name="loader-4" className="me-1 size-3 shrink-0 animate-spin text-primary" aria-label={t('sessions.aiRename.generating')} /> : null}
             {!isSidebarOpen ? (
               <Tooltip>
-              <SessionSwitcherDropdown align="start">
+              <SessionSwitcherDropdown>
                 <TooltipTrigger asChild>
                 <button
                   type="button"
@@ -861,7 +860,7 @@ export const Header: React.FC<{ fileHeaderRef?: React.Ref<HTMLDivElement>; files
                   }}
                 >
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="xs" className="h-[1.125rem] w-6 px-0 text-muted-foreground hover:bg-transparent hover:text-foreground" aria-label={t('header.sessionActions.openAria')}>
+                    <Button variant="ghost" size="xs" className="h-[1.125rem] w-6 px-0 text-muted-foreground hover:text-foreground" aria-label={t('header.sessionActions.openAria')}>
                       <Icon name="more" className="size-4" />
                     </Button>
                   </DropdownMenuTrigger>
@@ -993,10 +992,10 @@ export const Header: React.FC<{ fileHeaderRef?: React.Ref<HTMLDivElement>; files
             <DialogDescription>{t('sessions.sidebar.dialogs.deleteSession.single', { sessionTitle: pendingDeleteSessionTitle })}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" size="sm" onClick={() => setPendingDeleteSessionId(null)}>
+            <Button variant="ghost" size="sm" onClick={() => setPendingDeleteSessionId(null)}>
               {t('sessions.sidebar.dialogs.cancel')}
             </Button>
-            <Button variant="destructive" size="sm" onClick={() => void confirmHeaderDelete()}>
+            <Button variant="destructive-confirm" size="sm" onClick={() => void confirmHeaderDelete()}>
               {t('sessions.sidebar.bulkActions.delete')}
             </Button>
           </DialogFooter>

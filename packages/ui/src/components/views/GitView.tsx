@@ -51,11 +51,12 @@ import { ReviewFlowDialog } from '@/components/session/ReviewFlowDialog';
 import { useReviewFlowStart } from '@/components/session/useReviewFlowStart';
 import { useLastTurnDiff } from './useLastTurnDiff';
 import { useChangeRequestTerm } from '@/lib/source-control/providers/registry';
+import { useDiffLayout } from './diffView/diffLayout';
 import { useDiffViewEditor } from './diffView/useDiffViewEditor';
 import { useGitHeaderActions, useWorkingHeaderControls } from './git/useWorkingHeaderControls';
 import { UnifiedWorkingChangesBody } from './git/UnifiedWorkingChangesBody';
 import { UnifiedReviewScopeView } from './git/UnifiedReviewScopeView';
-import { useUnifiedGitPanel } from './git/useUnifiedGitPanel';
+import { useWorkingGitPanel } from './git/useWorkingGitPanel';
 import type { CommitConflictResult } from './git/useCommitActions';
 import type { DiffData } from './diffView/types';
 import type { WalkthroughTarget } from '@/lib/walkthrough/types';
@@ -96,7 +97,6 @@ import { useBranchPullRequestRequest } from '@/hooks/useBranchPullRequestRequest
 import { hasConfigChangedGrant } from '@/lib/source-control/types';
 import { useGitPanelRepositories } from './git/useGitPanelRepositories';
 import { useCommitBox, usePerRepository } from './git/useCommitBox';
-import { useGitDiffLayout } from './git/useGitDiffLayout';
 import { entryOf } from './git/workingChangeGroups';
 import { isStagedStatusFile } from './diffView/diffData';
 import { workingEntryKey } from './git/workingEntry';
@@ -330,7 +330,7 @@ const GitViewBody: React.FC<GitViewProps> = ({
   const {
     activeScope,
     handleScopeChange,
-    setRootRef,
+    setRootRef, isMeasured,
     isWide,
     expandedWorkingKeys,
     setExpandedWorkingKeys,
@@ -339,14 +339,14 @@ const GitViewBody: React.FC<GitViewProps> = ({
     setSelectedWorkingEntry,
     focusRequest,
     dropFocusRequest,
-  } = useUnifiedGitPanel({
+  } = useWorkingGitPanel({
     isActive,
     isMobile,
     diffScope,
     onDiffScopeChange,
     targetFilePath,
   });
-  const { effectiveLayout: effectiveDiffLayout, getLayoutForFile: getWorkingLayoutForFile } = useGitDiffLayout(isWide);
+  const { getLayoutForFile, modifiedFileLayout } = useDiffLayout(isWide);
 
   const [reviewDialogOpen, setReviewDialogOpen] = React.useState(false);
   const [unreviewedOnly, setUnreviewedOnly] = React.useState(false);
@@ -1235,18 +1235,10 @@ const GitViewBody: React.FC<GitViewProps> = ({
 
   const handleInsertHighlights = React.useCallback((sourceHighlights: string[]) => {
     if (sourceHighlights.length === 0) return;
-    const normalizedHighlights = sourceHighlights
-      .map((text) => text.trim())
-      .filter(Boolean);
-    if (normalizedHighlights.length === 0) {
-      clearGeneratedHighlights();
-      return;
+    const highlights = sourceHighlights.map((text) => text.trim()).filter(Boolean).join('\n');
+    if (highlights) {
+      setCommitMessage((current) => [current.trim(), highlights].filter(Boolean).join('\n\n'));
     }
-    setCommitMessage((current) => {
-      const base = current.trim();
-      const separator = base.length > 0 ? '\n\n' : '';
-      return `${base}${separator}${normalizedHighlights.join('\n')}`.trim();
-    });
     clearGeneratedHighlights();
   }, [clearGeneratedHighlights, setCommitMessage]);
 
@@ -1641,7 +1633,7 @@ const GitViewBody: React.FC<GitViewProps> = ({
     showAllRepositories, onChangeShowAllRepositories: setShowAllRepositories,
     diffWrapLines, onToggleWrapLines: () => setDiffWrapLines(!diffWrapLines),
     diffHideWhitespace, onToggleHideWhitespace: () => setDiffHideWhitespace(!diffHideWhitespace),
-    layoutForAllFiles: effectiveDiffLayout, onLayoutChange: handleHeaderLayoutChange,
+    layoutForAllFiles: modifiedFileLayout, onLayoutChange: handleHeaderLayoutChange,
     showExpandCollapseAll: changeGroups.length > 0 && !isWide, anyExpanded: expandedWorkingKeys.size > 0,
     onToggleExpandCollapseAll: handleToggleExpandAllWorking,
   });
@@ -1750,6 +1742,7 @@ const GitViewBody: React.FC<GitViewProps> = ({
 
   const commitSlot = (
     <CommitSection
+      directory={gitDirectory}
       stagedCount={stagedCount}
       {...commitFields}
       onToggleAmend={toggleAmend}
@@ -1832,7 +1825,7 @@ const GitViewBody: React.FC<GitViewProps> = ({
             />
           )}
 
-          {(repositoryListing || hasWorkingChanges || Boolean(focusRequest)) && gitDirectory ? (
+          {!isMeasured ? null : (repositoryListing || changeGroups.length > 0 || hasWorkingChanges || Boolean(focusRequest)) && gitDirectory ? (
             <UnifiedWorkingChangesBody
               unreviewedOnly={unreviewedOnly}
               onChangeUnreviewedOnly={setUnreviewedOnly}
@@ -1847,7 +1840,7 @@ const GitViewBody: React.FC<GitViewProps> = ({
               hasPendingIndexMutation={hasPendingIndexMutation}
               onRevertAll={handleRevertAll}
               onRevertDirectory={handleRevertDirectory}
-              getLayoutForFile={getWorkingLayoutForFile}
+              getLayoutForFile={getLayoutForFile}
               diffWrapLines={diffWrapLines}
               diffHideWhitespace={diffHideWhitespace}
               contentRevisionOf={contentRevisionOf}
@@ -1867,13 +1860,13 @@ const GitViewBody: React.FC<GitViewProps> = ({
           ) : (
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-4">
               <div className="min-h-0 flex-1 overflow-y-auto">
-                <GitEmptyState key={opening.count} onOpenStashes={() => setIsStashesDialogOpen(true)} />
+                <GitEmptyState key={opening.count} onOpenStashes={openStashes} />
               </div>
               {gitDirectory && toggleAmend ? commitSlot : null}
             </div>
           )}
         </>
-      ) : (
+      ) : !isMeasured ? null : (
         <UnifiedReviewScopeView
           unreviewedOnly={unreviewedOnly}
           onChangeUnreviewedOnly={setUnreviewedOnly}

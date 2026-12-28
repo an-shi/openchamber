@@ -19,29 +19,31 @@ import type { MonoFontOption } from '@/lib/fontOptions';
 import type { TerminalTheme } from '@/lib/terminalTheme';
 import { cn } from '@/lib/utils';
 import { useUIStore } from '@/stores/useUIStore';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonFeedback } from '@/components/ui/button';
 import { ButtonTooltip } from '@/components/ui/action-toolbar';
 import { toast } from '@/components/ui';
 import { copyTextToClipboard } from '@/lib/clipboard';
+import { useTransientFlag } from '@/hooks/useTransientFlag';
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu';
+import { TerminalConnectionError } from './terminal/TerminalConnectionError';
 import { TerminalTabRenameDialog } from '@/components/terminal/TerminalTabRenameDialog';
 import { TerminalTabsBar } from '@/components/terminal/TerminalTabsBar';
 import { Icon } from "@/components/icon/Icon";
 import type { IconName } from '@/components/icon/icons';
 import { useDeviceInfo } from '@/lib/device';
 import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
-import { terminalSnapshotSize } from '@/lib/terminalApi';
+import { TERMINAL_BUN_OUTDATED_CODE, terminalSnapshotSize } from '@/lib/terminalApi';
 import { extractProxiedPorts, extractTerminalPreviewUrl, isTerminalPreviewUrlAvailable } from '@/lib/terminalPreview';
 import { reachesDevServersThroughTunnel } from '@/lib/browser/devTunnel';
 import { useI18n } from '@/lib/i18n';
 import { PROJECT_ACTION_ICONS } from '@/lib/projectActions';
-import { applyTerminalModifier, terminalControlCharacter, terminalSequenceForKey, type TerminalModifier as Modifier, type TerminalQuickKey as MobileKey } from '@/lib/terminalInput';
+import { applyTerminalModifier, isTerminalPasteShortcut, terminalControlCharacter, terminalSequenceForKey, type TerminalModifier as Modifier, type TerminalQuickKey as MobileKey } from '@/lib/terminalInput';
 import { formatShortcutForDisplay } from '@/lib/shortcuts';
 import { observeTerminalSessions } from '@/lib/terminalSessionObserver';
 import { ContextPanelHeaderToolbar } from '@/components/layout/contextPanelHeaderSlot';
 import { useInContextPanelHeader } from '@/components/layout/contextPanelHeaderSlotContext';
 import { useZoneSurfaceDragOut } from '@/components/layout/zoneSurfaceDragContext';
-import { useZoneInteractive } from '@/components/layout/zoneInteractiveContext';
+import { useZoneInteractive, messageBoxKeepsFocus } from '@/components/layout/zoneInteractiveContext';
 import { ZoneMoveMenuItems } from '@/components/layout/ZoneMoveMenuItems';
 import { registerCloseTabTarget } from '@/lib/closeTabTarget';
 import { useTerminalSelectionForChat } from '@/hooks/useTerminalSelectionForChat';
@@ -94,7 +96,6 @@ const TerminalTabViewport: React.FC<TerminalTabViewportProps> = ({
                 fontSize={fontSize}
                 enableTouchScroll={enableTouchScroll}
                 clipboard={clipboard}
-                autoFocus={isTerminalVisible && isActive}
                 isVisible={isTerminalVisible && isActive}
             />
         </div>
@@ -232,7 +233,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
         if (useTouchTerminalInput) {
             return;
         }
-        if (typeof document !== 'undefined' && !document.hasFocus()) {
+        if (typeof document !== 'undefined' && (!document.hasFocus() || messageBoxKeepsFocus())) {
             return;
         }
         terminalControllerRef.current?.focus();
@@ -511,18 +512,18 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
                                 return;
                             }
                         }
-                        if (!ownsStream()) {
-                            return;
-                        }
+                        if (!ownsStream()) return;
 
+                        const outdated = error.code === TERMINAL_BUN_OUTDATED_CODE;
+                        setIsReconnectPending((pending) => pending && !fatal && !outdated);
                         if (!fatal) {
-                            setConnectionError(null);
+                            setConnectionError(outdated ? t('terminalView.error.connectionFailed', { message: error.message }) : null);
                             setIsFatalError(false);
                             setIsRetryingConnection(false);
+                            if (outdated) setConnecting(directory, tabId, false);
                             return;
                         }
 
-                        setIsReconnectPending(false);
                         if (error.code === 'SESSION_NOT_FOUND' || error.code === 'CLOSED') {
                             const currentTab = useTerminalStore.getState().getDirectoryState(directory)?.tabs.find((tab) => tab.id === tabId);
                             if (currentTab?.purpose.type !== 'project-action' && (error.code === 'SESSION_NOT_FOUND' || currentTab?.mode === 'command')) {
@@ -830,14 +831,15 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
         disconnectStream();
     }, [createTab, disconnectStream, terminalDirectory, setActiveTab]);
 
+    const [selectionCopied, confirmSelectionCopied] = useTransientFlag();
     const handleCopySelection = React.useCallback(() => {
         const selection = terminalControllerRef.current?.getSelection();
         if (!selection?.text) return;
         void copyTextToClipboard(selection.text).then((result) => {
-            if (result.ok) toast.success(t('terminalView.toast.selectionCopied'));
+            if (result.ok) confirmSelectionCopied();
             else toast.error(t('terminalView.toast.copyFailed'));
         });
-    }, [t]);
+    }, [confirmSelectionCopied, t]);
 
     const handlePasteClipboard = React.useCallback(() => {
         void terminalControllerRef.current?.pasteClipboard();
@@ -1029,7 +1031,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
             return;
         }
 
-        if (activeModifier !== 'ctrl') return;
+        if (activeModifier !== 'ctrl' || isTerminalPasteShortcut(event)) return;
 
         const code = event.code ?? '';
         const upperKey =
@@ -1135,12 +1137,9 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
         return (
             <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-sm text-muted-foreground">
                 <p>{t('terminalView.empty.noWorkingDirectoryForSession')}</p>
-                <button
-                    onClick={handleRestart}
-                    className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-                >
+                <Button type="button" variant="outline" size="sm" onClick={handleRestart}>
                     {t('terminalView.actions.retry')}
-                </button>
+                </Button>
             </div>
         );
     }
@@ -1344,7 +1343,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
                                     onClick={handleCopySelection}
                                     aria-label={t('terminalView.actions.copySelection')}
                                 >
-                                    <Icon name="file-copy" className="h-4 w-4" />
+                                    <Icon name={selectionCopied ? 'check' : 'file-copy'} className="size-4" />
                                 </Button>
                             </ButtonTooltip>
                             {useTouchTerminalInput ? (
@@ -1379,6 +1378,7 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
                                     </Button>
                                 </ButtonTooltip>
                             ) : null}
+                            <span role="status" className="sr-only">{selectionCopied ? t('terminalView.toast.selectionCopied') : ''}</span>
                         </div>
                     </div>
                 </ContextPanelHeaderToolbar>
@@ -1424,7 +1424,8 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
                         style={{ backgroundColor: xtermTheme.background }}
                     >
                         <div dir="auto" className="max-w-sm text-center">
-                            <p role="alert" className="typography-ui-label font-medium text-[var(--status-error)]">
+                            <p role="alert" className="typography-ui-label font-medium text-foreground">
+                                <Icon name="error-warning" className="me-1.5 inline-block size-4 align-text-bottom text-[var(--status-error)]" />
                                 {t('terminalView.error.cannotConnect')}
                             </p>
                             <Button
@@ -1434,31 +1435,21 @@ export const TerminalView: React.FC<TerminalViewProps> = ({ visible, directory, 
                                 className="mt-4"
                                 onClick={handleRetryConnection}
                                 disabled={isRetryingConnection}
+                                aria-busy={isRetryingConnection}
                             >
-                                {t('terminalView.actions.tryAgain')}
+                                <ButtonFeedback state={isRetryingConnection ? 'pending' : null}>{t('terminalView.actions.tryAgain')}</ButtonFeedback>
                             </Button>
                         </div>
                     </div>
                 ) : null}
-                {!isReconnectPending && connectionError && (
-                    <div className="absolute inset-x-0 bottom-0 bg-[var(--status-error-background)] px-3 py-2 text-xs text-[var(--status-error-text)] flex items-center justify-between gap-2">
-                        <span>{connectionError}</span>
-                        {isFatalError && isTouchTerminal && (
-                            <ButtonTooltip label={t('terminalView.actions.hardRestartTitle')} side="top">
-                                <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    className="h-6 px-2 py-0 text-xs"
-                                    onClick={handleHardRestart}
-                                    disabled={isRestarting}
-                                    type="button"
-                                >
-                                    {t('terminalView.actions.hardRestart')}
-                                </Button>
-                            </ButtonTooltip>
-                        )}
-                    </div>
-                )}
+                {!isReconnectPending && connectionError ? (
+                    <TerminalConnectionError
+                        message={connectionError}
+                        background={xtermTheme.background}
+                        isRestarting={isRestarting}
+                        onHardRestart={isFatalError && isTouchTerminal ? handleHardRestart : undefined}
+                    />
+                ) : null}
             </div>
             {isTouchTerminal && showQuickKeys ? (
                 <div data-keyboard-inset-reader="" data-keyboard-rider="" className="shrink-0 overflow-x-auto border-t border-edge-muted bg-[var(--surface-background)] px-2 pt-1.5 pb-[max(0.375rem,calc(var(--oc-app-bottom-safe,0px)-var(--oc-keyboard-inset,0px)))] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

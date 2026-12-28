@@ -22,7 +22,6 @@ export const serviceLaunch = ({ info, baseEnv }) => {
   const sourceLoader = pathToFileURL(join(REPO_ROOT, "packages/web/scripts/register-server-sources.mjs")).href
   const env = buildServiceLaunchEnv({
     ...baseEnv,
-    NODE_OPTIONS: `${baseEnv.NODE_OPTIONS ?? ""} --conditions=openchamber-source --import=${sourceLoader}`.trim(),
     OPENCHAMBER_ALLOW_DEV_ORIGINS: "1",
   }, {
     userDataDir: join(info.root, "electron-user-data"),
@@ -40,7 +39,12 @@ export const serviceLaunch = ({ info, baseEnv }) => {
   })
   return {
     executable: electronBinary(),
-    args: ["--max-semi-space-size=4", "--heap-growing-percent=50", join(REPO_ROOT, "packages/electron/server-service/service.mjs")],
+    // A project command in the terminal can use a different Node version from the service.
+    args: [
+      "--max-semi-space-size=4", "--heap-growing-percent=50",
+      "--conditions=openchamber-source", `--import=${sourceLoader}`,
+      join(REPO_ROOT, "packages/electron/server-service/service.mjs"),
+    ],
     env,
   }
 }

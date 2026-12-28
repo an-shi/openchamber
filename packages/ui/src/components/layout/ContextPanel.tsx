@@ -26,6 +26,7 @@ import { ProjectContextPanel } from './RightSidebarTabs';
 import { WorkflowsPanel } from '@/components/chat/workflows/WorkflowsPanel';
 import { LeadContextPanel } from '@/components/chat/column/LeadDigestRow';
 import { useEffectiveDirectory } from '@/hooks/useEffectiveDirectory';
+import { useFileReveal } from '@/hooks/useFileReveal';
 import { useRepositoryReferenceProvider } from '@/components/references/referenceSources';
 import { useGuestSurfaces, useGuestTabsInScope } from '@/hooks/useGuestSurfaces';
 import { cn } from '@/lib/utils';
@@ -64,11 +65,13 @@ import { ContextPanelHeaderSlotProvider } from './contextPanelHeaderSlot';
 import { ContextPagesHeader } from './ContextPagesHeader';
 import { CLOSED_ZONE_VIEW, CONTEXT_ZONE_DEFAULT_WIDTH, getZoneView, isZoneShown, resolveZoneActiveTab, sideZoneWidth, zoneOfMode, type ContextZone } from '@/lib/workspace/zones';
 import { registerCloseTabTarget } from '@/lib/closeTabTarget';
+import { FOCUS_REGION } from '@/lib/pointerFocus';
 import { useClosingZoneTab } from './useClosingZoneTab';
-import { beginZoneDrag, cancelZoneDrag, finishZoneDrag, startZoneDragGesture, updateZoneDrag } from './zoneDrag';
+import { useStableCallback } from '@/hooks/useStableCallback';
+import { startPointerZoneDrag, startZoneDragGesture } from './zoneDrag';
 import { setZoneBody, setZoneHeaderSlot } from './zoneHosts';
-import { useOpenUntilSettled, useOpenWhenSettled } from '@/hooks/useOpenUntilSettled';
-import { isZoneExposed } from './zoneInteractiveContext';
+import { useZoneCardRest } from './useZoneCardRest';
+import { messageBoxKeepsFocus } from './zoneInteractiveContext';
 import { ContextZoneWindowButtons } from './ContextZoneWindowButtons';
 import { REPOSITORY_KIND_ICONS } from '@/components/references/referencePickerItems';
 import { ContextPanelTabMenu } from './ContextPanelTabMenu';
@@ -306,14 +309,14 @@ const CONTEXT_CHAT_MIN_HEIGHT = 200;
 const ZONE_GEOMETRY = {
   right: {
     axis: 'x',
-    gutter: 'mb-2 ms-2 me-1.5',
-    gutterSize: '0.875rem',
+    gutter: 'mb-2 ms-2 me-2',
+    gutterSize: '1rem',
     handle: 'absolute bottom-2 inset-s-1 top-0 z-50 w-2 cursor-col-resize',
   },
   left: {
     axis: 'x',
-    gutter: 'mb-2 ms-[var(--oc-sidebar-gap,0.375rem)] me-2',
-    gutterSize: 'calc(0.5rem + var(--oc-sidebar-gap, 0.375rem))',
+    gutter: 'mb-2 ms-[var(--oc-sidebar-gap,0.5rem)] me-2',
+    gutterSize: 'calc(0.5rem + var(--oc-sidebar-gap, 0.5rem))',
     handle: 'absolute bottom-2 inset-e-1 top-0 z-50 w-2 cursor-col-resize',
   },
   bottom: {
@@ -507,7 +510,7 @@ export const ContextPanel: React.FC<{
     }
 
     const frame = window.requestAnimationFrame(() => {
-      focusSinkRef.current?.focus({ preventScroll: true });
+      if (!messageBoxKeepsFocus()) focusSinkRef.current?.focus({ preventScroll: true });
     });
 
     wasOpenRef.current = true;
@@ -692,6 +695,7 @@ export const ContextPanel: React.FC<{
   const activeTabId = activeTab?.id;
   const tabIconsVisible = activeTab?.mode === 'pr' ? isOpen : true;
   const { closeTabsKeepingDrafts, fileTabProps } = useContextFileTabDrafts(directoryKey, tabs);
+  const fileReveal = useFileReveal(effectiveDirectory);
   const { panelItems, fileItems } = React.useMemo(() => {
     const headerTabs = fileHost ? tabs.filter((tab) => tab.mode === 'file' && (fullFiles || tab.targetPath)) : [];
     const fileTabs = fileHost ? headerTabs : activeModeTabs.filter((tab) => tab.mode === 'file');
@@ -737,45 +741,27 @@ export const ContextPanel: React.FC<{
   }, [directoryKey, tabT, tabs, zone]);
 
   const [headerEl, setHeaderEl] = React.useState<HTMLElement | null>(null);
-  const handleHeaderPointerDown = React.useCallback((event: PointerEvent) => {
-    if (!activeTab || event.button !== 0 || event.pointerType === 'touch') return;
+  const headerDragCancelRef = React.useRef<(() => void) | null>(null);
+  const handleHeaderPointerDown = useStableCallback((event: PointerEvent) => {
+    if (!headerEl || !activeTab || event.button !== 0 || event.pointerType === 'touch') return;
     if (event.target instanceof Element && event.target.closest(HEADER_DRAG_EXCLUDED)) return;
-    const mode = activeTab.mode;
-    const label = getModeLabel(mode, tabT);
-    const start = { x: event.clientX, y: event.clientY };
-    let dragging = false;
-    const onMove = (moveEvent: PointerEvent) => {
-      const point = { x: moveEvent.clientX, y: moveEvent.clientY };
-      if (!dragging) {
-        if (Math.hypot(point.x - start.x, point.y - start.y) < HEADER_DRAG_DISTANCE_PX) return;
-        dragging = beginZoneDrag({ mode, label, from: zone });
-        if (!dragging) return;
-      }
-      updateZoneDrag(point);
-    };
-    const stop = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onCancel);
-      window.removeEventListener('blur', onCancel);
-    };
-    const onUp = () => {
-      stop();
-      if (dragging) finishZoneDrag(directoryKey);
-    };
-    const onCancel = () => {
-      stop();
-      if (dragging) cancelZoneDrag();
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onCancel);
-    window.addEventListener('blur', onCancel);
-  }, [activeTab, directoryKey, tabT, zone]);
+    headerDragCancelRef.current?.();
+    headerDragCancelRef.current = startPointerZoneDrag(
+      headerEl,
+      event,
+      { mode: activeTab.mode, label: getModeLabel(activeTab.mode, tabT), from: zone },
+      directoryKey,
+      HEADER_DRAG_DISTANCE_PX,
+    );
+  });
   React.useEffect(() => {
     if (!headerEl || fullFiles) return undefined;
     headerEl.addEventListener('pointerdown', handleHeaderPointerDown);
-    return () => headerEl.removeEventListener('pointerdown', handleHeaderPointerDown);
+    return () => {
+      headerEl.removeEventListener('pointerdown', handleHeaderPointerDown);
+      headerDragCancelRef.current?.();
+      headerDragCancelRef.current = null;
+    };
   }, [fullFiles, handleHeaderPointerDown, headerEl]);
 
   const renderTabs = (items: SortableTabsStripItem[], inHeader: boolean) => (
@@ -784,7 +770,7 @@ export const ContextPanel: React.FC<{
       items={items}
       activeId={inHeader && !fullFiles ? null : activeTabId ?? null}
       onSelect={(id) => {
-        if (inHeader) useUIStore.getState().openContextSurface(directoryKey, 'file', id);
+        if (inHeader) useUIStore.getState().openContextSurface(directoryKey, 'file', { fileTabId: id });
         else setActiveContextPanelTab(directoryKey, id);
       }}
       onClose={(id) => closeTabsKeepingDrafts([id])}
@@ -801,6 +787,7 @@ export const ContextPanel: React.FC<{
             targetTab={targetTab}
             directoryKey={directoryKey}
             effectiveDirectory={effectiveDirectory}
+            fileReveal={fileReveal}
             hideChat={Boolean(variant)}
             closeTabsKeepingDrafts={closeTabsKeepingDrafts}
           />
@@ -882,11 +869,7 @@ export const ContextPanel: React.FC<{
     sizeFromDragRef.current = false;
   });
 
-  const contentHidden = !isZoneExposed(isOpen, useOpenWhenSettled(isOpen), activeTab?.mode);
-  const contentShown = useOpenUntilSettled(isOpen);
-  const panelInert = isOpen ? contentHidden : !contentShown;
-  const isClosing = !isOpen && contentShown;
-  const isClosedAtRest = !isOpen && !contentShown && variant !== 'center';
+  const { contentShown, isClosedAtRest, skipsRendering, panelInert, isShielded } = useZoneCardRest(zone, isOpen, variant === 'center', activeTab?.mode);
   const activeNonChatContent = activeTab?.mode === 'context'
         ? <ContextPanelHeaderSlotProvider value={headerSlotEl}><ContextPanelContent visible={contentShown} /></ContextPanelHeaderSlotProvider>
         : activeTab?.mode === 'pr'
@@ -911,11 +894,10 @@ export const ContextPanel: React.FC<{
                 ? <PagesTab />
         : null;
 
-  const panelStyle: React.CSSProperties | undefined = variant === 'center'
-    ? undefined
-    : isVertical
-      ? { maxHeight: '100%' }
-      : { maxWidth: '100%' };
+  const panelStyle: React.CSSProperties | undefined = variant === 'center' ? undefined : {
+    ...(isVertical ? { maxHeight: '100%' } : { maxWidth: '100%' }),
+    ...(isClosedAtRest ? { clipPath: 'none', overflowClipMargin: '0px' } : null),
+  };
 
   const cardStyle: React.CSSProperties = {
     ...(variant === 'center' && isVertical
@@ -923,7 +905,7 @@ export const ContextPanel: React.FC<{
       : isVertical
         ? { width: leftZoneShown ? '100%' : 'calc(100% - var(--oc-sidebar-gap, 0.5rem))' }
         : null),
-    contentVisibility: isClosedAtRest ? 'hidden' : undefined,
+    contentVisibility: skipsRendering ? 'hidden' : undefined,
   };
 
   return (
@@ -936,6 +918,7 @@ export const ContextPanel: React.FC<{
       data-zone-size={size}
       data-zone-axis={fileWorkspace || variant === 'center' ? undefined : isVertical ? 'height' : 'width'}
       tabIndex={-1}
+      {...FOCUS_REGION}
       className={cn(
         // external: https://developer.mozilla.org/en-US/docs/Web/CSS/overflow A hidden axis also makes clip on the other axis compute to hidden.
         'flex min-h-0 flex-col overflow-clip',
@@ -970,7 +953,7 @@ export const ContextPanel: React.FC<{
         style={fullFiles ? undefined : cardStyle}
         inert={panelInert || undefined}
       >
-      {isClosing ? <div className="absolute inset-0 z-50" aria-hidden="true" /> : null}
+      <div data-zone-shield={isShielded ? 'on' : 'off'} className={cn('absolute inset-0 z-50', !isShielded && 'pointer-events-none')} aria-hidden="true" />
       {fileHost && createPortal(
         <div className="group/panel-header flex h-10 min-w-0 flex-1 select-none items-stretch">
           {renderTabs(fileItems, true)}

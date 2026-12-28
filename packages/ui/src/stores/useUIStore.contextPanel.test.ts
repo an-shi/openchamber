@@ -58,14 +58,14 @@ describe('useUIStore preview file tabs', () => {
     store.openContextFile('/repo', '/repo/two.ts');
     const [first, second] = fileTabs();
     store.closeFileWorkspace();
-    store.openContextSurface('/repo', 'file', first.id);
+    store.openContextSurface('/repo', 'file', { fileTabId: first.id });
     expect(useUIStore.getState().contextPanelByDirectory['/repo'].activeTabId).toBe(first.id);
-    store.openContextSurface('/repo', 'file', second.id);
-    store.openContextSurface('/repo', 'file', second.id);
+    store.openContextSurface('/repo', 'file', { fileTabId: second.id });
+    store.openContextSurface('/repo', 'file', { fileTabId: second.id });
     expect(useUIStore.getState().fileWorkspaceDirectory).toBe('/repo');
     expect(useUIStore.getState().contextPanelByDirectory['/repo'].activeTabId).toBe(second.id);
     store.closeFileWorkspace();
-    store.openContextSurface('/other', 'file', first.id);
+    store.openContextSurface('/other', 'file', { fileTabId: first.id });
     expect(useUIStore.getState().fileWorkspaceDirectory).toBeNull();
     expect(fileTabs().map((tab) => tab.id)).toEqual([first.id, second.id]);
   });

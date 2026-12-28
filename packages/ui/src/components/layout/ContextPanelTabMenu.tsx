@@ -2,6 +2,7 @@ import { Icon } from '@/components/icon/Icon';
 import { toast } from '@/components/ui';
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu';
 import { copyTextToClipboard } from '@/lib/clipboard';
+import type { useFileReveal } from '@/hooks/useFileReveal';
 import { useI18n } from '@/lib/i18n';
 import type { ContextPanelTab } from '@/stores/ui/types';
 import { ContextPanelOpenChatMenuItem } from './ContextPanelChatActions';
@@ -9,18 +10,20 @@ import { ContextPanelRevealMenuItem } from './ContextPanelRevealMenuItem';
 import { getRelativePathLabel } from './contextPanelPaths';
 import { ZoneMoveMenuItems } from './ZoneMoveMenuItems';
 
-export function ContextPanelTabMenu({ targetTab, index, allIds, close, directoryKey, effectiveDirectory, hideChat, closeTabsKeepingDrafts }: {
+export function ContextPanelTabMenu({ targetTab, index, allIds, close, directoryKey, effectiveDirectory, fileReveal, hideChat, closeTabsKeepingDrafts }: {
   targetTab: ContextPanelTab;
   index: number;
   allIds: string[];
   close: () => void;
   directoryKey: string;
   effectiveDirectory: string;
+  fileReveal: ReturnType<typeof useFileReveal>;
   hideChat: boolean;
   closeTabsKeepingDrafts: (ids: string[]) => void;
 }) {
   const { t, direction } = useI18n();
   const isRtl = direction === 'rtl';
+  const { canReveal, revealLabelKey, handleRevealPath } = fileReveal;
   const { id } = targetTab;
   const filePath = targetTab.mode === 'file' ? targetTab.targetPath : undefined;
   const copyPath = (value: string, relative: boolean) => {
@@ -52,7 +55,7 @@ export function ContextPanelTabMenu({ targetTab, index, allIds, close, directory
           <ContextMenuItem onClick={() => copyPath(getRelativePathLabel(filePath, effectiveDirectory), true)}>
             <Icon name="file-copy-2" className="me-2 size-4" /> {t('filesView.tree.menu.copyRelativePath')}
           </ContextMenuItem>
-          <ContextPanelRevealMenuItem filePath={filePath} directory={effectiveDirectory} />
+          {canReveal && <ContextPanelRevealMenuItem filePath={filePath} labelKey={revealLabelKey} onReveal={handleRevealPath} />}
           <ContextMenuSeparator />
         </>
       )}

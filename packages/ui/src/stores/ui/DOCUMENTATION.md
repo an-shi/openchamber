@@ -11,6 +11,8 @@ Action factories receive the same store's `set`, `get`, and API. Calls between
 groups go through `get()` so they use the current state and actions.
 `contextTabs.ts` normalizes tab identities and targets. `contextPanelState.ts`
 owns directory-panel transformations and saved-panel sanitization.
+`sharedPanels.ts` owns the panels that are open in every chat while folders do
+not remember their own, and the way back to the remembered ones.
 Neighbouring stores still own terminal state and the files view's open paths.
 
 ## Invariants
@@ -22,7 +24,9 @@ Neighbouring stores still own terminal state and the files view's open paths.
   tolerates a local snapshot saved before those template keys existed.
 - Persistence keeps the `ui-store` key and migrates older snapshots. Version
   34 carries a saved approval prompt into the new quick-reply list, and
-  version 35 resets a stored Flat list in Changes view to Tree view once. A context
+  version 35 resets a stored Flat list in Changes view to Tree view once.
+  Version 36 lowers a stored terminal font size to 32, the largest the
+  terminal draws. A context
   panel window swaps only the storage
   (`contextWindowPersistOptions`): its zone layout and tabs go to its own
   record, and it writes back only the shared fields it changed.
@@ -35,7 +39,9 @@ Neighbouring stores still own terminal state and the files view's open paths.
 - Context-tab actions retain their terminal and files-view side effects.
 - `fileWorkspaceDirectory` belongs to the main window. The stored panel keeps
   its tabs and active file with that zone closed so restoring chat cannot also
-  open a second file tree below it.
+  open a second file tree below it. Switching projects restores a shared Files
+  panel beside the chat. Selecting Files on the rail or a file tab in the
+  header opens the file workspace in the main area.
 - Files covers the chat while keeping the session's project in view. The
   header and project commands still target the session's machine.
 - Browser tab IDs share one module-level sequence across user and agent tabs.
@@ -49,6 +55,31 @@ Neighbouring stores still own terminal state and the files view's open paths.
 Each group needs current values from other groups, and callers subscribe to
 the existing combined state. Separate Zustand stores would change subscription
 and persistence behavior, so these modules only compose the original store.
+
+### Why sharing panels keeps a copy of every folder's panels
+
+While panels are shared, each folder's entry in `contextPanelByDirectory` is
+rewritten as it comes on screen, and entries past the limit of 20 are evicted.
+`sharedContextPanels.remembered` therefore holds the entries as they were when
+the setting was turned off, with the placement they were shown under. Turning
+it back on reopens those panels over the current tabs, bringing back the exact
+tab (a preview file as a pinned one, beside the newer preview); a folder first visited
+in between keeps what it shows. A list of open modes per folder was rejected,
+because it could not bring back the tabs of an evicted folder. Restored
+entries are touched, so they are not the first to be evicted afterwards.
+
+`sharedContextPanels.open` keeps the last opened panel at the end, one per
+zone; a panel moved by hand counts as opened, since it is the one on screen in
+its new zone. `showSharedContextPanels` changes one zone per store update,
+because the fit watcher makes room for one opening side at a time and would
+otherwise close both.
+
+`sharedPanelsFollowedChat` tells a panel the move to a chat brought from one
+the user opened. A panel normally takes the cursor when it opens, and the
+terminal again once its shell connects. After a move, `messageBoxKeepsFocus`
+makes both leave a cursor that is in the message box there. Checking the
+cursor alone was rejected: opening the terminal by shortcut from the message
+box must still move the cursor into it.
 
 ### Why the zone return stack is transient and opt-in on close
 

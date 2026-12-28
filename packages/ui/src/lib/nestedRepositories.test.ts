@@ -22,6 +22,14 @@ describe('repository label', () => {
     expect(repositoryLabel('/work', '/work')).toBe('work');
     expect(repositoryLabel('/elsewhere/app', '/work')).toBe('/elsewhere/app');
   });
+
+  test('a Windows project and its Git directories can use different separators', () => {
+    const root = 'C:\\work\\project\\';
+    expect(repositoryLabel(root, root)).toBe('project');
+    expect(repositoryLabel('C:/work/project/api', root)).toBe('api');
+    expect(repositoryLabel('C:\\work\\project\\team\\web', 'C:/work/project')).toBe('team/web');
+    expect(repositoryLabel('C:/work/project-old/api', root)).toBe('C:/work/project-old/api');
+  });
 });
 
 describe('automatic nested repository pick', () => {
@@ -56,6 +64,7 @@ describe('automatic nested repository pick', () => {
   test('windows separators and a trailing separator on the root resolve the same way', () => {
     expect(chooseAutoNestedRepo('C:\\Users\\me\\', ['C:\\Users\\me\\.oh-my-zsh'])).toBeNull();
     expect(chooseAutoNestedRepo('C:\\Users\\me\\', ['C:\\Users\\me\\work\\app'])).toBe('C:\\Users\\me\\work\\app');
+    expect(chooseAutoNestedRepo('C:\\.work\\project', ['C:/.work/project/api'])).toBe('C:/.work/project/api');
   });
 });
 
@@ -63,6 +72,7 @@ describe('nested repository discovery', () => {
   test('the home directory is never searched', () => {
     expect(discoversNestedRepos('/home/me', '/home/me')).toBe(false);
     expect(discoversNestedRepos('/home/me/', '/home/me')).toBe(false);
+    expect(discoversNestedRepos('C:\\Users\\me', 'C:/Users/me/')).toBe(false);
   });
 
   test('any other folder is, including one inside home', () => {

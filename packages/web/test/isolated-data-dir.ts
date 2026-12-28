@@ -31,6 +31,6 @@ afterAll(() => {
     // cleanup in temporary-directory.ts retries that suite after the worker.
     if (process.platform !== 'win32' || !(error instanceof Error)
       || !('code' in error) || error.code !== 'EPERM'
-      || !('path' in error) || error.path !== path.toNamespacedPath(temp)) throw error;
+      || !('path' in error) || (error.path !== temp && error.path !== path.toNamespacedPath(temp))) throw error;
   }
 });

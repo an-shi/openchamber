@@ -1,18 +1,7 @@
-import { isFilePathWithinDirectory } from '@/lib/path-utils';
-
-
-const SEPARATOR = /[\\/]+/;
-
-const segmentsUnderRoot = (root: string, repository: string): string[] => {
-  const normalizedRoot = root.replace(/[\\/]+$/, '');
-  const relative = repository.startsWith(normalizedRoot)
-    ? repository.slice(normalizedRoot.length)
-    : repository;
-  return relative.split(SEPARATOR).filter((segment) => segment.length > 0);
-};
+import { getRelativeFilePath, isFilePathWithinDirectory } from '@/lib/path-utils';
 
 const isHiddenRepository = (root: string, repository: string): boolean =>
-  segmentsUnderRoot(root, repository).some((segment) => segment.startsWith('.'));
+  getRelativeFilePath(repository, root).split('/').some((segment) => segment.startsWith('.'));
 
 export const chooseAutoNestedRepo = (
   root: string,
@@ -44,15 +33,11 @@ export const findFileRepository = (file: string, repositories: readonly string[]
   return found;
 };
 
-const withoutTrailingSeparator = (value: string): string => value.replace(/[\\/]+$/, '');
-
 export const discoversNestedRepos = (root: string, homeDirectory: string | null | undefined): boolean => {
-  if (!homeDirectory) return true;
-  return withoutTrailingSeparator(root) !== withoutTrailingSeparator(homeDirectory);
+  return !homeDirectory || getRelativeFilePath(root, homeDirectory) !== '.';
 };
 
 export const repositoryLabel = (repository: string, root: string): string => {
-  if (repository === root) return root.split('/').filter(Boolean).pop() ?? root;
-  const prefix = `${root}/`;
-  return repository.startsWith(prefix) ? repository.slice(prefix.length) : repository;
+  const relative = getRelativeFilePath(repository, root);
+  return relative === '.' ? root.split(/[\\/]/).filter(Boolean).pop() ?? root : relative;
 };

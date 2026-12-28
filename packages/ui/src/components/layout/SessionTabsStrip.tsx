@@ -43,7 +43,9 @@ import { isDesktopShell, isVSCodeRuntime } from '@/lib/desktop';
 import { toggleSessionRead } from '@/components/session/sessionReadActions';
 import { openSessionInSidePanel } from '@/components/session/sessionSidePanel';
 import { useGlobalSessionsStore, resolveGlobalSessionDirectory } from '@/stores/useGlobalSessionsStore';
+import { selectSession } from '@/sync/session-select';
 import { useSessionUIStore } from '@/sync/session-ui-store';
+import { useWithoutPendingRemovals } from '@/sync/session-optimistic-edits';
 import { useSessionDraftsStore } from '@/stores/useSessionDraftsStore';
 import { useDirectoryStore } from '@/stores/useDirectoryStore';
 import { useSessionMarkedUnread, useSessionUnread } from '@/sync/session-unread';
@@ -186,9 +188,9 @@ const SessionTabItem: React.FC<{
                     }
                   }}
                   className={cn(
-                    'session-tab group/session-tab relative flex h-7 w-full min-w-0 select-none items-center rounded-md px-2',
+                    'session-tab oc-control-focus group/session-tab relative flex h-7 w-full min-w-0 select-none items-center rounded-md px-2',
                     isActive
-                      ? 'bg-interactive-selection text-interactive-selection-foreground'
+                      ? 'session-tab-raised'
                       : 'cursor-pointer text-muted-foreground hover:bg-interactive-hover hover:text-foreground',
                   )}
                 >
@@ -207,7 +209,7 @@ const SessionTabItem: React.FC<{
                           aria-label={t('header.sessionTabs.closeTab')}
                           onClick={(event) => { event.stopPropagation(); onClose(tab.id); }}
                           onPointerDown={(event) => event.stopPropagation()}
-                          className="absolute inset-0 flex items-center justify-center rounded text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover/session-tab:opacity-100"
+                          className="oc-control-focus absolute inset-0 flex items-center justify-center rounded text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover/session-tab:opacity-100"
                         >
                           <Icon name="close" className="size-3.5" />
                         </button>
@@ -273,8 +275,7 @@ export const SessionTabsStrip: React.FC<{
   const reorderTabs = useSessionTabsStore((state) => state.reorderTabs);
 
   const currentSessionId = useSessionUIStore((state) => state.currentSessionId);
-  const setCurrentSession = useSessionUIStore((state) => state.setCurrentSession);
-  const activeSessions = useGlobalSessionsStore((state) => state.activeSessions);
+  const activeSessions = useWithoutPendingRemovals(useGlobalSessionsStore((state) => state.activeSessions));
 
   const perWorkspace = useUIStore((state) => state.sessionTabsPerWorkspace);
   const enterScope = useSessionTabsStore((state) => state.enterScope);
@@ -331,8 +332,8 @@ export const SessionTabsStrip: React.FC<{
       closeFileWorkspace();
       return;
     }
-    setCurrentSession(tab.id, resolveGlobalSessionDirectory(tab.session));
-  }, [closeFileWorkspace, currentSessionId, setCurrentSession]);
+    selectSession(tab.id, resolveGlobalSessionDirectory(tab.session));
+  }, [closeFileWorkspace, currentSessionId]);
 
   const handleClose = React.useCallback((id: string) => {
     closeSessionTabAndActivateNeighbour(id);
@@ -486,7 +487,7 @@ export const SessionTabsStrip: React.FC<{
               } : undefined}
               className={cn(
                 'app-region-no-drag session-tab-slot flex h-7 w-44 shrink-0 items-center rounded-md px-2',
-                filesActive ? 'cursor-pointer text-muted-foreground hover:bg-interactive-hover hover:text-foreground' : 'bg-interactive-selection text-interactive-selection-foreground',
+                filesActive ? 'cursor-pointer text-muted-foreground hover:bg-interactive-hover hover:text-foreground' : 'session-tab-raised',
               )}
               data-active={!filesActive}
               data-active-session-tab={!filesActive || undefined}
@@ -513,7 +514,7 @@ export const SessionTabsStrip: React.FC<{
             type="button"
             onClick={openNewSessionHere}
             aria-label={t('sessions.sidebar.header.actions.newSession')}
-            className="app-region-no-drag ms-1 inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="app-region-no-drag oc-control-focus ms-1 inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
           >
             <Icon name="add" className="size-4" />
           </button>
